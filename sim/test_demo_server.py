@@ -43,7 +43,9 @@ class DemoAccountTests(unittest.TestCase):
         except HTTPError as error:
             response = error
         with response:
-            return response.status, json.load(response)
+            if response.headers.get_content_type() == "application/json":
+                return response.status, json.load(response)
+            return response.status, response.read().decode()
 
     def register(self, client, email):
         return self.request(client, "/api/register", {
@@ -53,6 +55,9 @@ class DemoAccountTests(unittest.TestCase):
 
     def test_accounts_are_isolated_and_persistent(self):
         alice, bob = self.client(), self.client()
+        status, response = self.request(alice, "/")
+        self.assertEqual(status, 200)
+        self.assertIn("Institutional Trader", response if isinstance(response, str) else str(response))
         status, created = self.register(alice, "alice@example.com")
         self.assertEqual(status, 201)
         self.assertEqual(created["user"]["deposit"], 25000)
@@ -70,6 +75,19 @@ class DemoAccountTests(unittest.TestCase):
         status, logged_in = self.request(alice, "/api/login", {"email": "alice@example.com", "password": "securepassword123"})
         self.assertEqual(status, 200)
         self.assertEqual(logged_in["state"], state)
+
+    def test_invalid_registration_and_duplicate_email(self):
+        client = self.client()
+        self.assertEqual(self.register(client, "taken@example.com")[0], 201)
+        status, response = self.register(self.client(), "taken@example.com")
+        self.assertEqual(status, 409)
+        self.assertIn("already uses", response["error"])
+        status, response = self.request(self.client(), "/api/register", {
+            "email": "bad@example.com", "password": "short", "first_name": "Bad",
+            "last_name": "Password", "deposit": 10000, "leverage": 100,
+            "account_type": "Forex Hedged USD", "agree": True})
+        self.assertEqual(status, 400)
+        self.assertIn("Password", response["error"])
 
 
 if __name__ == "__main__":
