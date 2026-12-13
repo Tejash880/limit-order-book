@@ -1,13 +1,16 @@
 """Property-based invariant tests using Hypothesis."""
 
-from hypothesis import given, settings, strategies as st
+from typing import Any
+
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from lob.engine import MatchingEngine
 from lob.models import (
-    Side,
     OrderType,
+    Side,
     TradeEvent,
 )
-from lob.engine import MatchingEngine
-
 
 # Strategy for generating valid order actions
 action_strategy = st.one_of(
@@ -40,7 +43,7 @@ action_strategy = st.one_of(
 
 @settings(max_examples=100, deadline=None)
 @given(st.lists(action_strategy, min_size=5, max_size=100))
-def test_matching_engine_invariants(actions):
+def test_matching_engine_invariants(actions: list[tuple[Any, ...]]) -> None:
     """Verify all formal invariant properties hold continuously under randomized operations."""
     engine = MatchingEngine()
     submitted_order_ids = []

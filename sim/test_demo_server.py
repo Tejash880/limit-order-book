@@ -1,23 +1,24 @@
-import importlib.util
 import json
 import tempfile
 import threading
 import unittest
+from http.cookiejar import CookieJar
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from typing import Any
 from urllib.error import HTTPError
-from urllib.request import HTTPCookieProcessor, Request, build_opener
-from http.cookiejar import CookieJar
+from urllib.request import HTTPCookieProcessor, OpenerDirector, Request, build_opener
 
-
-spec = importlib.util.spec_from_file_location("demo_server", Path(__file__).with_name("demo_server.py"))
-demo = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(demo)
+from sim import demo_server as demo
 
 
 class DemoAccountTests(unittest.TestCase):
+    temp: tempfile.TemporaryDirectory[str]
+    server: ThreadingHTTPServer
+    base: str
+    thread: threading.Thread
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.temp = tempfile.TemporaryDirectory()
         demo.DB_PATH = Path(cls.temp.name) / "test.sqlite3"
         demo.init_db()
@@ -27,15 +28,15 @@ class DemoAccountTests(unittest.TestCase):
         cls.thread.start()
 
     @classmethod
-    def tearDownClass(cls):
+    def tearDownClass(cls) -> None:
         cls.server.shutdown()
         cls.server.server_close()
         cls.temp.cleanup()
 
-    def client(self):
+    def client(self) -> OpenerDirector:
         return build_opener(HTTPCookieProcessor(CookieJar()))
 
-    def request(self, client, path, data=None):
+    def request(self, client: OpenerDirector, path: str, data: dict[str, Any] | None = None) -> tuple[int, Any]:
         request = Request(self.base + path, data=None if data is None else json.dumps(data).encode(),
                           headers={} if data is None else {"Content-Type": "application/json"})
         try:
@@ -47,13 +48,13 @@ class DemoAccountTests(unittest.TestCase):
                 return response.status, json.load(response)
             return response.status, response.read().decode()
 
-    def register(self, client, email):
+    def register(self, client: OpenerDirector, email: str) -> tuple[int, Any]:
         return self.request(client, "/api/register", {
             "email": email, "password": "securepassword123", "first_name": "Demo",
             "last_name": "Trader", "deposit": 25000, "leverage": 50,
             "account_type": "Forex Hedged USD", "agree": True})
 
-    def test_accounts_are_isolated_and_persistent(self):
+    def test_accounts_are_isolated_and_persistent(self) -> None:
         alice, bob = self.client(), self.client()
         status, response = self.request(alice, "/")
         self.assertEqual(status, 200)
@@ -62,13 +63,13 @@ class DemoAccountTests(unittest.TestCase):
         self.assertEqual(status, 201)
         self.assertEqual(created["user"]["deposit"], 25000)
         self.assertEqual(self.register(bob, "bob@example.com")[0], 201)
-        state = {"account": {"balance": 24650, "positions": [{"ticket": 10001}],
+        state = {"account": {"balance": 24650, "positions": [{"ticket": 10001, "time":"12:30:01","sym":"BTCUSD","type":"BUY","qty":10,"volume":1,"openPrice":100,"sl":None,"tp":None}],
                              "pendingOrders": [], "closedHistory": []}, "ticketCounter": 10002}
-        self.assertEqual(self.request(alice, "/api/state", {"state": state})[0], 200)
+        self.assertEqual(self.request(alice, "/api/state", {"owner": created["user"]["id"], "revision": 0, "state": state})[0], 200)
         self.assertEqual(self.request(alice, "/api/me")[1]["state"], state)
         self.assertIsNone(self.request(bob, "/api/me")[1]["state"])
         self.assertEqual(self.request(self.client(), "/api/me")[0], 401)
-        self.assertEqual(self.request(self.client(), "/api/state", {"state": state})[0], 401)
+        self.assertEqual(self.request(self.client(), "/api/state", {"owner": created["user"]["id"], "revision": 0, "state": state})[0], 401)
         self.assertEqual(self.request(alice, "/api/logout", {})[0], 200)
         self.assertEqual(self.request(alice, "/api/me")[0], 401)
         self.assertEqual(self.request(alice, "/api/login", {"email": "alice@example.com", "password": "wrong"})[0], 401)
@@ -76,7 +77,74 @@ class DemoAccountTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(logged_in["state"], state)
 
-    def test_invalid_registration_and_duplicate_email(self):
+    def test_boundaries(self) -> None:
+        client = self.client()
+        value: object
+        for value in (None, [], {}, 0, -1, 1.2, "10000", True, 2**63, float("inf"), float("nan")):
+            with self.subTest(value=value):
+                data = {"email":"demo@example.test","first_name":"Jane","last_name":"Doe",
+                        "password":"example-only", "agree":True, "deposit":value}
+                self.assertEqual(self.request(client,"/api/register",data)[0],400)
+        self.assertEqual(self.request(client,"/api/login",{"email":None})[0],400)
+        self.assertEqual(self.request(client,"/api/me?x=1")[0],404)
+
+    def test_password_upgrade_and_cookie(self) -> None:
+        self.assertTrue(demo.password_hash("sample").startswith("$argon2id$"))
+        legacy = demo.password_hash("sample", b"0123456789abcdef")
+        self.assertTrue(demo.verify_password("sample",legacy))
+        client = self.client()
+        self.register(client,"private@example.test")
+        with client.open(self.base+"/api/me") as response:
+            self.assertEqual(response.headers["X-Frame-Options"],"DENY")
+            self.assertIsNotNone(response.headers["Content-Security-Policy"])
+        self.assertEqual(self.request(client,"/api/session")[0],200)
+        self.assertEqual(self.request(client,"/api/logout",{})[0],200)
+        self.assertIsNone(self.request(client,"/api/session")[1]["user"])
+
+    def test_bad_snapshots(self) -> None:
+        import random
+        rng = random.Random(42)
+        for _ in range(100):
+            state: dict[str, Any] = {"account":{"balance":100,"positions":[],"pendingOrders":[],"closedHistory":[]},"ticketCounter":10001}
+            state["account"][rng.choice(["positions","closedHistory","pendingOrders"])] = [{"ticket":rng.randrange(10001)}]
+            with self.assertRaises(ValueError):
+                demo.check_state(state)
+
+    def test_redaction(self) -> None:
+        import logging
+        import sys
+        try:
+            raise ValueError("private-sentinel")
+        except ValueError:
+            record = logging.LogRecord("demo",40,"",1,"request-id",(),sys.exc_info())
+        line = demo.ErrorFormatter().format(record)
+        self.assertNotIn("private-sentinel",line)
+        self.assertTrue(json.loads(line)["frames"])
+
+    def test_schema(self) -> None:
+        import sqlite3
+        demo.migrate(False)
+        demo.migrate(False)
+        demo.init_db()
+        demo.init_db()
+        with demo.connect() as db:
+            self.assertFalse(db.execute("PRAGMA foreign_key_check").fetchall())
+            self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            self.assertIn("session_owner", db.execute("EXPLAIN QUERY PLAN SELECT * FROM sessions WHERE user_id=1").fetchone()[3])
+            with self.assertRaises(sqlite3.IntegrityError):
+                db.execute("INSERT INTO sessions VALUES ('invalid',-1,1)")
+
+    def test_concurrent_save(self) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+        client = self.client()
+        owner = self.register(client, "race@example.test")[1]["user"]["id"]
+        payload = {"owner": owner, "revision": 0, "state": {"account": {
+            "balance": 25000, "positions": [], "pendingOrders": [], "closedHistory": []}, "ticketCounter": 10001}}
+        with ThreadPoolExecutor(2) as pool:
+            results = [pool.submit(self.request, client, "/api/state", payload) for _ in range(2)]
+            self.assertEqual(sorted(r.result()[0] for r in results), [200, 409])
+
+    def test_invalid_registration_and_duplicate_email(self) -> None:
         client = self.client()
         self.assertEqual(self.register(client, "taken@example.com")[0], 201)
         status, response = self.register(self.client(), "taken@example.com")
@@ -87,7 +155,7 @@ class DemoAccountTests(unittest.TestCase):
             "last_name": "Password", "deposit": 10000, "leverage": 100,
             "account_type": "Forex Hedged USD", "agree": True})
         self.assertEqual(status, 400)
-        self.assertIn("Password", response["error"])
+        self.assertIn("fields", response["error"])
 
 
 if __name__ == "__main__":

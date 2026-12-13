@@ -1,29 +1,32 @@
 """Basic unit tests covering all 12 core rules and edge cases."""
 
 import pytest
+
+from lob.engine import MatchingEngine
 from lob.models import (
-    Side,
-    OrderType,
-    RejectReason,
     AckEvent,
-    RejectEvent,
-    TradeEvent,
-    CancelledEvent,
     AmendedEvent,
+    CancelledEvent,
+    OrderType,
+    RejectEvent,
+    RejectReason,
+    Side,
+    TradeEvent,
 )
 from lob.reference import ReferenceEngine
-from lob.engine import MatchingEngine
 
 # Test both engines through the exact same comprehensive test suite
 ENGINE_CLASSES = [ReferenceEngine, MatchingEngine]
 
 
 @pytest.fixture(params=ENGINE_CLASSES)
-def engine(request):
-    return request.param()
+def engine(request: pytest.FixtureRequest) -> MatchingEngine | ReferenceEngine:
+    instance = request.param()
+    assert isinstance(instance, (MatchingEngine, ReferenceEngine))
+    return instance
 
 
-def test_rule_1_and_4_limit_order_placement_and_resting(engine):
+def test_rule_1_and_4_limit_order_placement_and_resting(engine: MatchingEngine | ReferenceEngine) -> None:
     """Rule 1 & 4: Limit orders rest on the book when not crossed."""
     events = engine.process_order("o1", Side.BUY, OrderType.LIMIT, 10, 100)
     assert len(events) == 1
@@ -40,7 +43,7 @@ def test_rule_1_and_4_limit_order_placement_and_resting(engine):
     assert not engine.is_crossed
 
 
-def test_rule_2_price_time_priority_fifo(engine):
+def test_rule_2_price_time_priority_fifo(engine: MatchingEngine | ReferenceEngine) -> None:
     """Rule 2: Higher bids and lower asks match first. Within same price, FIFO."""
     # Place two asks at 100: o1 first, o2 second
     engine.process_order("o1", Side.SELL, OrderType.LIMIT, 10, 100)
@@ -70,7 +73,7 @@ def test_rule_2_price_time_priority_fifo(engine):
     assert engine.best_ask == 100
 
 
-def test_rule_3_maker_price_rule(engine):
+def test_rule_3_maker_price_rule(engine: MatchingEngine | ReferenceEngine) -> None:
     """Rule 3: Trade price is always the resting (maker) order's price."""
     # Resting sell at 100
     engine.process_order("maker_sell", Side.SELL, OrderType.LIMIT, 10, 100)
@@ -91,7 +94,7 @@ def test_rule_3_maker_price_rule(engine):
     assert trades2[0].price == 105
 
 
-def test_rule_5_market_order_and_cancellation_remainder(engine):
+def test_rule_5_market_order_and_cancellation_remainder(engine: MatchingEngine | ReferenceEngine) -> None:
     """Rule 5: Market order executes against available liquidity; remainder cancels immediately."""
     engine.process_order("ask1", Side.SELL, OrderType.LIMIT, 10, 100)
     engine.process_order("ask2", Side.SELL, OrderType.LIMIT, 10, 102)
@@ -115,7 +118,7 @@ def test_rule_5_market_order_and_cancellation_remainder(engine):
     assert engine.best_ask is None
 
 
-def test_rule_5_market_order_on_empty_book(engine):
+def test_rule_5_market_order_on_empty_book(engine: MatchingEngine | ReferenceEngine) -> None:
     """Rule 5: Market order on empty book receives ACK then immediate CANCELLED."""
     events = engine.process_order("mkt1", Side.BUY, OrderType.MARKET, 50)
     assert len(events) == 2
@@ -124,7 +127,7 @@ def test_rule_5_market_order_on_empty_book(engine):
     assert events[1].cancelled_qty == 50
 
 
-def test_rule_6_partial_fills_across_three_levels(engine):
+def test_rule_6_partial_fills_across_three_levels(engine: MatchingEngine | ReferenceEngine) -> None:
     """Rule 6: Sweeping across 3 price levels."""
     engine.process_order("a1", Side.SELL, OrderType.LIMIT, 5, 100)
     engine.process_order("a2", Side.SELL, OrderType.LIMIT, 10, 101)
@@ -142,7 +145,7 @@ def test_rule_6_partial_fills_across_three_levels(engine):
     assert engine.best_ask == 102
 
 
-def test_rule_7_cancellation(engine):
+def test_rule_7_cancellation(engine: MatchingEngine | ReferenceEngine) -> None:
     """Rule 7: Cancel resting order; unknown/finished order rejects cleanly."""
     engine.process_order("o1", Side.BUY, OrderType.LIMIT, 10, 100)
     events = engine.cancel_order("o1")
@@ -164,7 +167,7 @@ def test_rule_7_cancellation(engine):
     assert events_unknown[0].reason == RejectReason.ORDER_NOT_FOUND
 
 
-def test_rule_7_cancel_after_partial_fill(engine):
+def test_rule_7_cancel_after_partial_fill(engine: MatchingEngine | ReferenceEngine) -> None:
     """Rule 7: Cancelling an order that was partially filled cancels only remainder."""
     engine.process_order("sell1", Side.SELL, OrderType.LIMIT, 20, 100)
     engine.process_order("buy1", Side.BUY, OrderType.LIMIT, 12, 100)
@@ -177,7 +180,7 @@ def test_rule_7_cancel_after_partial_fill(engine):
     assert engine.best_ask is None
 
 
-def test_rule_8_amend_quantity_decrease_retains_priority(engine):
+def test_rule_8_amend_quantity_decrease_retains_priority(engine: MatchingEngine | ReferenceEngine) -> None:
     """Rule 8: Decreasing quantity at same price retains FIFO priority."""
     engine.process_order("s1", Side.SELL, OrderType.LIMIT, 10, 100)
     engine.process_order("s2", Side.SELL, OrderType.LIMIT, 10, 100)
@@ -198,7 +201,7 @@ def test_rule_8_amend_quantity_decrease_retains_priority(engine):
     assert trades[1].quantity == 2
 
 
-def test_rule_8_amend_quantity_increase_loses_priority(engine):
+def test_rule_8_amend_quantity_increase_loses_priority(engine: MatchingEngine | ReferenceEngine) -> None:
     """Rule 8: Increasing quantity loses FIFO priority."""
     engine.process_order("s1", Side.SELL, OrderType.LIMIT, 10, 100)
     engine.process_order("s2", Side.SELL, OrderType.LIMIT, 10, 100)
@@ -218,7 +221,7 @@ def test_rule_8_amend_quantity_increase_loses_priority(engine):
     assert trades[1].quantity == 2
 
 
-def test_rule_8_amend_price_change_can_match_immediately(engine):
+def test_rule_8_amend_price_change_can_match_immediately(engine: MatchingEngine | ReferenceEngine) -> None:
     """Rule 8: Changing price to cross the book executes immediately."""
     engine.process_order("b1", Side.BUY, OrderType.LIMIT, 10, 100)
     engine.process_order("s1", Side.SELL, OrderType.LIMIT, 10, 105)
@@ -234,7 +237,7 @@ def test_rule_8_amend_price_change_can_match_immediately(engine):
     assert not engine.is_crossed
 
 
-def test_rule_9_validation_rejections(engine):
+def test_rule_9_validation_rejections(engine: MatchingEngine | ReferenceEngine) -> None:
     """Rule 9: Duplicate ID, non-positive quantity, non-positive price reject cleanly."""
     # 1. Non-positive quantity
     e1 = engine.process_order("o1", Side.BUY, OrderType.LIMIT, 0, 100)
@@ -261,7 +264,7 @@ def test_rule_9_validation_rejections(engine):
     assert e5[0].reason == RejectReason.DUPLICATE_ORDER_ID
 
 
-def test_rule_10_self_trade_allowed(engine):
+def test_rule_10_self_trade_allowed(engine: MatchingEngine | ReferenceEngine) -> None:
     """Rule 10: Self-trades are not prevented."""
     # Same client identifier or same side matching
     engine.process_order("trader1_bid", Side.BUY, OrderType.LIMIT, 10, 100)
@@ -272,10 +275,11 @@ def test_rule_10_self_trade_allowed(engine):
     assert trades[0].taker_order_id == "trader1_ask"
 
 
-def test_rule_11_book_never_crossed(engine):
+def test_rule_11_book_never_crossed(engine: MatchingEngine | ReferenceEngine) -> None:
     """Rule 11: After any operation, best_bid < best_ask."""
     engine.process_order("b1", Side.BUY, OrderType.LIMIT, 10, 100)
     engine.process_order("s1", Side.SELL, OrderType.LIMIT, 10, 102)
+    assert engine.best_bid is not None and engine.best_ask is not None
     assert engine.best_bid < engine.best_ask
 
     # Cross with an aggressive buy at 105
@@ -283,4 +287,5 @@ def test_rule_11_book_never_crossed(engine):
     # Remaining ask at 102 is now 5
     assert engine.best_bid == 100
     assert engine.best_ask == 102
+    assert engine.best_bid is not None and engine.best_ask is not None
     assert engine.best_bid < engine.best_ask

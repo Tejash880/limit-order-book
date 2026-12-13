@@ -7,27 +7,46 @@ This is a paper trading demo, not a brokerage or live execution service.
 from __future__ import annotations
 
 import hashlib
+import logging
+import math
+import os
+import re
+import signal
+import ssl
+import threading
+from collections import deque
+
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError
+
+hasher = PasswordHasher()
+attempts: dict[str, deque[float]] = {}
+lock = threading.Lock()
+
 import hmac
 import json
 import secrets
 import sqlite3
+import sys
 import time
+import traceback
+from collections.abc import Iterator
 from contextlib import contextmanager
 from http import HTTPStatus
-from http.cookies import SimpleCookie
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent
-DB_PATH = ROOT / "demo_accounts.sqlite3"
+DB_PATH = Path(os.environ.get("TRADER_DB", str(ROOT / "demo_accounts.sqlite3")))
 COOKIE = "institutional_trader_session"
 SESSION_SECONDS = 60 * 60 * 24 * 7
 MAX_BODY = 1_000_000
 
 
 @contextmanager
-def connect():
+def connect() -> Iterator[sqlite3.Connection]:
     db = sqlite3.connect(DB_PATH, timeout=10)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
@@ -38,7 +57,7 @@ def connect():
         db.close()
 
 
-def init_db():
+def init_db() -> None:
     with connect() as db:
         db.executescript("""
             CREATE TABLE IF NOT EXISTS users (
@@ -63,13 +82,52 @@ def init_db():
         """)
 
 
-def password_hash(password, salt=None):
-    salt = salt or secrets.token_bytes(16)
+    migrate()
+
+
+def migrate(up: bool = True) -> None:
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        if version not in (0, 1):
+            raise RuntimeError("Unsupported schema")
+        if version == int(up):
+            return
+        if up:
+            db.execute("ALTER TABLE users ADD COLUMN revision INTEGER NOT NULL DEFAULT 0 CHECK(revision>=0)")
+            db.execute("CREATE INDEX session_owner ON sessions(user_id)")
+            db.execute("CREATE INDEX expiry ON sessions(expires_at)")
+            db.execute("CREATE UNIQUE INDEX email_ci ON users(email COLLATE NOCASE)")
+            for operation in ("INSERT", "UPDATE"):
+                db.execute(f"""CREATE TRIGGER check_{operation} BEFORE {operation} ON users
+                    WHEN NEW.deposit NOT BETWEEN 1000 AND 1000000 OR NEW.leverage NOT IN (10,25,50,100)
+                    OR NEW.hedge NOT IN (0,1) OR NEW.account_type NOT IN ('Forex Hedged USD','Forex Netting USD')
+                    OR (NEW.state IS NOT NULL AND NOT json_valid(NEW.state))
+                    BEGIN SELECT RAISE(ABORT,'Invalid demo account'); END""")
+            db.execute("PRAGMA user_version=1")
+        else:
+            db.execute("DROP TRIGGER check_INSERT")
+            db.execute("DROP TRIGGER check_UPDATE")
+            db.execute("DROP INDEX session_owner")
+            db.execute("DROP INDEX expiry")
+            db.execute("DROP INDEX email_ci")
+            db.execute("ALTER TABLE users DROP COLUMN revision")
+            db.execute("PRAGMA user_version=0")
+
+
+def password_hash(password: str, salt: bytes | None = None) -> str:
+    if salt is None:
+        return hasher.hash(password)
     digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 310_000)
     return f"{salt.hex()}:{digest.hex()}"
 
 
-def verify_password(password, stored):
+def verify_password(password: str, stored: str) -> bool:
+    if stored.startswith("$argon2id$"):
+        try:
+            return hasher.verify(stored,password)
+        except (VerificationError, InvalidHashError):
+            return False
     try:
         salt_hex, expected = stored.split(":", 1)
         actual = password_hash(password, bytes.fromhex(salt_hex)).split(":", 1)[1]
@@ -78,42 +136,146 @@ def verify_password(password, stored):
         return False
 
 
+def check_state(state: dict[str, Any]) -> None:
+    account = state["account"]
+    counter = state.get("ticketCounter")
+    if set(state) != {"account","ticketCounter"} or type(counter) is not int or not 10001 <= counter <= 2**53-1:
+        raise ValueError("Invalid ticket counter")
+    if set(account) != {"positions","pendingOrders","closedHistory","balance"}:
+        raise ValueError("Invalid account fields")
+
+    def number(value: object) -> bool:
+        return isinstance(value, (float,int)) and not isinstance(value,bool) and abs(value)<1e15 and math.isfinite(value)
+
+    if not number(account["balance"]):
+        raise ValueError("Invalid balance")
+    seen = set()
+    for group, fields in (
+        ("positions", "time sym qty openPrice sl tp"),
+        ("pendingOrders", "id price"),
+        ("closedHistory", "closeTime openPrice closePrice profit"),
+    ):
+        rows = account[group]
+        if not isinstance(rows,list) or len(rows)>5000:
+            raise ValueError("Invalid rows")
+        for row in rows:
+            if not isinstance(row,dict) or set(row)!=set(fields.split()) | {"ticket","type","volume"}:
+                raise ValueError("Invalid trade fields")
+            ticket = row["ticket"]
+            if type(ticket) is not int or not 10001 <= ticket < counter or ticket in seen:
+                raise ValueError("Invalid trade ticket")
+            seen.add(ticket)
+            pending = group=="pendingOrders"
+            if row["type"] not in (("BUY LIMIT","SELL LIMIT") if pending else ("BUY","SELL")):
+                raise ValueError("Invalid side")
+            if pending and row["id"] != f"lmt_{ticket}":
+                raise ValueError("Invalid order")
+            if row.get("sym","BTCUSD") != "BTCUSD":
+                raise ValueError("Invalid symbol")
+            for key in ("time","closeTime"):
+                if key in row and not re.fullmatch(r"[\w\s:.,\u200e\u200f]+",row[key]) :
+                    raise ValueError("Invalid time")
+            for key in ("volume","qty","price","openPrice","closePrice","profit","sl","tp"):
+                if key in row and not (key in ("sl","tp") and row[key] is None) and (not number(row[key]) or (key!="profit" and row[key]<=0)):
+                        raise ValueError("Invalid trade value")
+
+
+class ErrorFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        frames = traceback.extract_tb(record.exc_info[2]) if record.exc_info else []
+        return json.dumps({"timestamp":record.created,"level":"error","request_id":record.getMessage(),
+                           "frames":[[Path(f.filename).name, f.name, f.lineno] for f in frames]})
+
+logger = logging.getLogger("demo.errors")
+logger.propagate = False
+stream = logging.StreamHandler()
+stream.setFormatter(ErrorFormatter())
+logger.addHandler(stream)
+
+
 class Handler(BaseHTTPRequestHandler):
-    def send_json(self, status, payload, cookie=None):
+    timeout = 10
+    owner_id: int | None = None
+
+    def log_message(self, format: str, *args: object) -> None:
+        # The default access log contains raw request targets.
+        self.access_logged = True
+
+    def log_request(self, code: int | str = "-", size: int | str = "-") -> None:
+        self.status = code
+
+    def record(self, level: str, event: str) -> None:
+        print(json.dumps({"timestamp":time.time(), "request_id":self.request_id, "level":level,
+            "event":event, "user_id":self.owner_id, "status":getattr(self,"status",None),
+            "duration_ms":round((time.monotonic()-self.started)*1000,2)}),file=sys.stderr,flush=True)
+
+    def end_headers(self) -> None:
+        self.send_header("X-Frame-Options","DENY")
+        self.send_header("Referrer-Policy","no-referrer")
+        self.send_header("X-Content-Type-Options","nosniff")
+        self.send_header("Content-Security-Policy","default-src 'none'; img-src data:; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
+        super().end_headers()
+
+    def handle(self) -> None:
+        self.started = time.monotonic()
+        self.request_id = secrets.token_hex(12)
+        try:
+            super().handle()
+        except (ConnectionError, TimeoutError):
+            self.record("info","disconnect")
+        except Exception:
+            logger.exception(self.request_id)
+            self.send_json(500,{"error":"Request failed"})
+        finally:
+            if hasattr(self,"status"):
+                self.record("error" if str(self.status).startswith("5") else "info","request")
+
+
+    def send_json(self, status: int, payload: dict[str, Any], cookie: str | None = None) -> None:
         body = json.dumps(payload, separators=(",", ":")).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         if cookie is not None:
-            self.send_header("Set-Cookie", cookie)
+            self.send_header("Set-Cookie", cookie + ("; Secure" if isinstance(self.connection, ssl.SSLSocket) else ""))
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
-    def read_json(self):
+    def read_json(self) -> dict[str, Any]:
+        if self.headers.get_content_type() != "application/json":
+            raise ValueError("Expected JSON")
         size = int(self.headers.get("Content-Length", "0"))
         if size < 1 or size > MAX_BODY:
             raise ValueError("Invalid request size")
-        data = json.loads(self.rfile.read(size))
+        raw = self.rfile.read(size)
+        if len(raw)!=size:
+            raise ValueError("Incomplete body")
+        data = json.loads(raw.decode("utf8"))
+        json.dumps(data, ensure_ascii=False, allow_nan=False).encode("utf8")
         if not isinstance(data, dict):
-            raise ValueError("Expected a JSON object")
+            raise TypeError("Expected a JSON object")
         return data
 
-    def user(self, db):
-        cookie = SimpleCookie()
+    def user(self, db: sqlite3.Connection) -> sqlite3.Row | None:
+        cookie: SimpleCookie = SimpleCookie()
         try:
             cookie.load(self.headers.get("Cookie", ""))
             token = cookie[COOKIE].value
-        except (KeyError, Exception):
+        except (KeyError, CookieError):
             return None
         token_hash = hashlib.sha256(token.encode()).hexdigest()
-        return db.execute("""
+        row: sqlite3.Row | None = db.execute("""
             SELECT users.* FROM users JOIN sessions ON users.id=sessions.user_id
             WHERE sessions.token_hash=? AND sessions.expires_at>?
         """, (token_hash, int(time.time()))).fetchone()
+        if row is not None:
+            self.owner_id = row["id"]
+        return row
 
-    def session_cookie(self, db, user_id):
+    def session_cookie(self, db: sqlite3.Connection, user_id: int | None) -> str:
+        db.execute("DELETE FROM sessions WHERE expires_at<=?",(int(time.time()),))
         token = secrets.token_urlsafe(32)
         db.execute("INSERT INTO sessions VALUES (?,?,?)", (
             hashlib.sha256(token.encode()).hexdigest(), user_id,
@@ -121,13 +283,22 @@ class Handler(BaseHTTPRequestHandler):
         return f"{COOKIE}={token}; HttpOnly; SameSite=Strict; Path=/; Max-Age={SESSION_SECONDS}"
 
     @staticmethod
-    def profile(user):
+    def profile(user: sqlite3.Row) -> dict[str, Any]:
         return {key: user[key] for key in (
-            "id", "email", "first_name", "last_name", "phone",
+            "id", "revision", "email", "first_name", "last_name", "phone",
             "account_type", "hedge", "deposit", "leverage")}
 
-    def do_GET(self):
-        path = urlparse(self.path).path
+    def do_GET(self) -> None:
+        path = self.path
+        if path in ("/health", "/ready"):
+            try:
+                with connect() as db:
+                    db.execute("SELECT revision FROM users LIMIT 1").fetchone()
+                    db.execute("SELECT user_id FROM sessions LIMIT 1").fetchone()
+                self.send_json(200,{"ready":True})
+            except sqlite3.Error:
+                self.send_json(503,{"ready":False})
+            return
         if path == "/" or path == "/sim/orderbook_ui.html":
             body = (ROOT / "orderbook_ui.html").read_bytes()
             self.send_response(HTTPStatus.OK)
@@ -137,26 +308,54 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if path == "/api/me":
+        if path in ("/api/me","/api/session"):
             with connect() as db:
                 user = self.user(db)
                 if user is None:
-                    self.send_json(401, {"error": "Sign in to continue"})
+                    if path == "/api/session":
+                        self.send_json(200, {"user": None})
+                    else:
+                        self.send_json(401, {"error": "Sign in to continue"})
                 else:
                     self.send_json(200, {"user": self.profile(user),
                                          "state": json.loads(user["state"]) if user["state"] else None})
             return
         self.send_json(404, {"error": "Not found"})
 
-    def do_POST(self):
-        path = urlparse(self.path).path
+    def do_POST(self) -> None:
+        path = self.path
         origin = self.headers.get("Origin")
         host = self.headers.get("Host", "")
-        if origin and urlparse(origin).netloc != host:
+        if origin and origin != "http://" + host:
             self.send_json(403, {"error": "Invalid origin"})
             return
         try:
+            if path == "/api/register" and (DB_PATH.parent / "registration.disabled").is_file():
+                self.send_json(503,{"error":"Registration temporarily paused."})
+                return
+            if path in ("/api/login","/api/register"):
+                with lock:
+                    queue = attempts.setdefault(self.client_address[0],deque())
+                    now = time.monotonic()
+                    while queue and queue[0] <= now-60:
+                        queue.popleft()
+                    if len(queue)>=30:
+                        self.send_json(429,{"error":"Please wait a minute before trying again."})
+                        return
+                    queue.append(now)
             data = self.read_json()
+            allowed = {"/api/register":{"first_name","last_name","phone","account_type","hedge","email","password","agree","deposit","leverage"},
+                       "/api/login":{"email","password"}, "/api/state":{"state","revision","owner"}, "/api/logout":set()}
+            if path in allowed and set(data)-allowed[path]:
+                raise ValueError("Unexpected fields")
+            for key in ("email","password","first_name","last_name","phone","account_type"):
+                if key in data and (not isinstance(data[key],str) or len(data[key])>254 or "\x00" in data[key]):
+                    raise ValueError("Invalid text")
+            for key in ("deposit","leverage","owner","revision"):
+                if key in data and type(data[key]) is not int:
+                    raise ValueError("Expected integer")
+            if type(data.get("hedge",False)) is not bool:
+                raise ValueError("Invalid hedge mode")
             if path == "/api/register":
                 self.register(data)
             elif path == "/api/login":
@@ -167,10 +366,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.logout()
             else:
                 self.send_json(404, {"error": "Not found"})
-        except (ValueError, json.JSONDecodeError) as exc:
-            self.send_json(400, {"error": str(exc)})
+        except (ValueError, TypeError, RecursionError, OverflowError):
+            self.send_json(400, {"error": "Check the submitted fields and try again."})
 
-    def register(self, data):
+    def register(self, data: dict[str, Any]) -> None:
         email = str(data.get("email", "")).strip().lower()
         password = str(data.get("password", ""))
         first = str(data.get("first_name", "")).strip()
@@ -181,10 +380,10 @@ class Handler(BaseHTTPRequestHandler):
         leverage = int(data.get("leverage", 100))
         if not first or not last or len(first) > 80 or len(last) > 80:
             raise ValueError("Enter your first and last name")
-        if "@" not in email or len(email) > 254:
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+",email) or len(email) > 254:
             raise ValueError("Enter a valid email address")
-        if len(password) < 10 or len(password) > 200:
-            raise ValueError("Password must be 10–200 characters")
+        if not password.strip() or len(password) < 10 or len(password) > 200:
+            raise ValueError("Password must be 10Ã¢â‚¬â€œ200 characters")
         if len(phone) > 40 or account_type not in ("Forex Hedged USD", "Forex Netting USD"):
             raise ValueError("Invalid account details")
         if not 1000 <= deposit <= 1_000_000 or leverage not in (10, 25, 50, 100):
@@ -204,9 +403,10 @@ class Handler(BaseHTTPRequestHandler):
                 return
             cookie = self.session_cookie(db, cur.lastrowid)
             user = db.execute("SELECT * FROM users WHERE id=?", (cur.lastrowid,)).fetchone()
+            db.commit()
             self.send_json(201, {"user": self.profile(user), "state": None}, cookie)
 
-    def login(self, data):
+    def login(self, data: dict[str, Any]) -> None:
         email = str(data.get("email", "")).strip().lower()
         password = str(data.get("password", ""))
         with connect() as db:
@@ -214,14 +414,18 @@ class Handler(BaseHTTPRequestHandler):
             if user is None or not verify_password(password, user["password_hash"]):
                 self.send_json(401, {"error": "Incorrect email or password"})
                 return
+            if not user["password_hash"].startswith("$argon2id$"):
+                db.execute("UPDATE users SET password_hash=? WHERE id=?",(password_hash(password),user["id"]))
             cookie = self.session_cookie(db, user["id"])
+            db.commit()
             self.send_json(200, {"user": self.profile(user),
                                  "state": json.loads(user["state"]) if user["state"] else None}, cookie)
 
-    def save_state(self, data):
+    def save_state(self, data: dict[str, Any]) -> None:
         state = data.get("state")
         if not isinstance(state, dict) or not isinstance(state.get("account"), dict):
-            raise ValueError("Invalid demo state")
+            raise TypeError("Invalid demo state")
+        check_state(state)
         encoded = json.dumps(state, separators=(",", ":"))
         if len(encoded) > MAX_BODY:
             raise ValueError("Demo state is too large")
@@ -230,12 +434,21 @@ class Handler(BaseHTTPRequestHandler):
             if user is None:
                 self.send_json(401, {"error": "Session expired"})
                 return
-            db.execute("UPDATE users SET state=? WHERE id=?", (encoded, user["id"]))
-            self.send_json(200, {"ok": True})
+            revision = data.get("revision")
+            if type(revision) is not int or data.get("owner") != user["id"] or revision != user["revision"]:
+                self.send_json(409, {"error": "Account changed. Reload before continuing."})
+                return
+            changed = db.execute("UPDATE users SET state=?, revision=revision+1 WHERE id=? AND revision=?",
+                                 (encoded, user["id"], revision))
+            if not changed.rowcount:
+                self.send_json(409, {"error": "Another tab saved first. Reload."})
+                return
+            db.commit()
+            self.send_json(200, {"revision": revision + 1})
 
-    def logout(self):
+    def logout(self) -> None:
         with connect() as db:
-            cookie = SimpleCookie()
+            cookie: SimpleCookie = SimpleCookie()
             cookie.load(self.headers.get("Cookie", ""))
             if COOKIE in cookie:
                 db.execute("DELETE FROM sessions WHERE token_hash=?", (
@@ -243,9 +456,23 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(200, {"ok": True}, f"{COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0")
 
 
-if __name__ == "__main__":
-    init_db()
-    server = ThreadingHTTPServer(("127.0.0.1", 8765), Handler)
-    print("Institutional Trader demo: http://127.0.0.1:8765")
-    server.serve_forever()
+class DemoServer(ThreadingHTTPServer):
+    request_queue_size = 128
+    daemon_threads = False
 
+
+def main() -> None:
+    init_db()
+    with DemoServer(("127.0.0.1", 8765), Handler) as server:
+        stop = threading.Event()
+        def shutdown(signum: int, frame: object) -> None:
+            stop.set()
+        signal.signal(signal.SIGINT, shutdown)
+        signal.signal(signal.SIGTERM, shutdown)
+        server.timeout = 0.25
+        while not stop.is_set():
+            server.handle_request()
+
+
+if __name__ == "__main__":
+    main()

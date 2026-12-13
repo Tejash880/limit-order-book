@@ -8,18 +8,18 @@ Deliberately naive, obviously correct implementation:
 """
 
 from __future__ import annotations
-from typing import Dict, List, Optional
+
 from lob.models import (
-    Side,
-    OrderType,
-    RejectReason,
-    Order,
-    Event,
     AckEvent,
-    RejectEvent,
-    TradeEvent,
-    CancelledEvent,
     AmendedEvent,
+    CancelledEvent,
+    Event,
+    Order,
+    OrderType,
+    RejectEvent,
+    RejectReason,
+    Side,
+    TradeEvent,
 )
 
 
@@ -27,9 +27,9 @@ class ReferenceEngine:
     """Naive reference matching engine adhering strictly to the specification."""
 
     def __init__(self) -> None:
-        self.bids: List[Order] = []  # Sorted descending by price, ascending by seq_num
-        self.asks: List[Order] = []  # Sorted ascending by price, ascending by seq_num
-        self.orders: Dict[str, Order] = {}  # All orders by ID (active or historical)
+        self.bids: list[Order] = []  # Sorted descending by price, ascending by seq_num
+        self.asks: list[Order] = []  # Sorted ascending by price, ascending by seq_num
+        self.orders: dict[str, Order] = {}  # All orders by ID (active or historical)
         self._seq: int = 0
         self._trade_id: int = 0
 
@@ -42,11 +42,11 @@ class ReferenceEngine:
         return self._trade_id
 
     @property
-    def best_bid(self) -> Optional[int]:
+    def best_bid(self) -> int | None:
         return self.bids[0].price if self.bids else None
 
     @property
-    def best_ask(self) -> Optional[int]:
+    def best_ask(self) -> int | None:
         return self.asks[0].price if self.asks else None
 
     @property
@@ -55,12 +55,15 @@ class ReferenceEngine:
             return self.best_bid >= self.best_ask
         return False
 
-    def get_order(self, order_id: str) -> Optional[Order]:
+    def get_order(self, order_id: str) -> Order | None:
         return self.orders.get(order_id)
 
     def _sort_books(self) -> None:
         # Bids: highest price first, earlier seq_num first
-        self.bids.sort(key=lambda o: (-o.price, o.seq_num))
+        def bid_key(o: Order) -> tuple[int, int]:
+            assert o.price is not None
+            return -o.price, o.seq_num
+        self.bids.sort(key=bid_key)
         # Asks: lowest price first, earlier seq_num first
         self.asks.sort(key=lambda o: (o.price, o.seq_num))
 
@@ -70,10 +73,10 @@ class ReferenceEngine:
         side: Side,
         order_type: OrderType,
         quantity: int,
-        price: Optional[int] = None,
-    ) -> List[Event]:
+        price: int | None = None,
+    ) -> list[Event]:
         """Validate and process an incoming limit or market order."""
-        events: List[Event] = []
+        events: list[Event] = []
 
         # 1. Validation checks
         if order_id in self.orders:
@@ -116,8 +119,7 @@ class ReferenceEngine:
             )
             return events
 
-        if order_type == OrderType.LIMIT:
-            if price is None or not isinstance(price, int) or price <= 0:
+        if order_type == OrderType.LIMIT and (not isinstance(price, int) or price <= 0):
                 events.append(
                     RejectEvent(
                         seq_num=self._next_seq(),
@@ -159,7 +161,7 @@ class ReferenceEngine:
 
         return events
 
-    def _match(self, order: Order, events: List[Event]) -> None:
+    def _match(self, order: Order, events: list[Event]) -> None:
         """Execute order against resting book."""
         if order.side == Side.BUY:
             opposite_book = self.asks
@@ -168,9 +170,11 @@ class ReferenceEngine:
 
         while order.remaining_qty > 0 and opposite_book:
             maker = opposite_book[0]
+            assert maker.price is not None
 
             # Price check for limit orders
             if order.order_type == OrderType.LIMIT:
+                assert order.price is not None
                 if order.side == Side.BUY and maker.price > order.price:
                     break
                 if order.side == Side.SELL and maker.price < order.price:
@@ -224,9 +228,9 @@ class ReferenceEngine:
                     )
                 )
 
-    def cancel_order(self, order_id: str) -> List[Event]:
+    def cancel_order(self, order_id: str) -> list[Event]:
         """Cancel an active order."""
-        events: List[Event] = []
+        events: list[Event] = []
         order = self.orders.get(order_id)
 
         if order is None or order.remaining_qty == 0:
@@ -259,9 +263,9 @@ class ReferenceEngine:
         )
         return events
 
-    def amend_order(self, order_id: str, new_price: int, new_qty: int) -> List[Event]:
+    def amend_order(self, order_id: str, new_price: int, new_qty: int) -> list[Event]:
         """Amend an active order's price and/or remaining quantity."""
-        events: List[Event] = []
+        events: list[Event] = []
 
         if not isinstance(new_price, int) or new_price <= 0 or not isinstance(new_qty, int) or new_qty <= 0:
             events.append(
@@ -284,6 +288,7 @@ class ReferenceEngine:
             )
             return events
 
+        assert order.price is not None
         old_price = order.price
         old_qty = order.remaining_qty
 
