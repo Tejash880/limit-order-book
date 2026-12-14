@@ -110,6 +110,73 @@ class DemoAccountTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 demo.check_state(state)
 
+    def test_mail_delivery_failure(self) -> None:
+        from unittest.mock import patch
+        email = "delivery@example.test"
+        with patch.object(demo,"attempts",{}), patch.object(demo,"OUTBOX",""), patch.object(
+                demo,"SMTP_HOST","smtp.example.test"), patch.object(demo,"SENDER","sender@example.test"):
+            self.assertEqual(self.register(self.client(),email)[0],201)
+            with patch("smtplib.SMTP_SSL",side_effect=TimeoutError), patch.object(
+                    demo.logger,"exception") as report:
+                self.assertTrue(demo.mail_slots.acquire(timeout=1))
+                demo.issue_code(email,"test-request")
+                report.assert_called_once_with("test-request")
+            with demo.connect() as db:
+                self.assertIsNone(db.execute("SELECT digest FROM recovery JOIN users ON users.id=user_id "
+                                             "WHERE email=?",(email,)).fetchone())
+            with patch("smtplib.SMTP_SSL") as smtp:
+                demo.deliver(email,"fixture")
+                sender = smtp.return_value.__enter__.return_value
+                sender.login.assert_called_once()
+                sender.send_message.assert_called_once()
+                self.assertEqual(sender.send_message.call_args.kwargs["to_addrs"],[email])
+
+    def test_password_recovery(self) -> None:
+        import hashlib
+        import re
+        import time
+        from concurrent.futures import ThreadPoolExecutor
+        from unittest.mock import patch
+
+        def inbox(folder: str) -> str:
+            for _ in range(200):
+                for message in Path(folder).glob("*.eml"):
+                    code = re.search(r"code is ([0-9a-f]{32})",message.read_text("utf8"))
+                    if code:
+                        return code[1]
+                time.sleep(0.02)
+            self.fail("No recovery email")
+
+        with tempfile.TemporaryDirectory() as folder, patch.object(demo,"OUTBOX",folder), patch.object(
+                demo,"attempts",{}):
+            first, second, guest = self.client(),self.client(),self.client()
+            email = "recover@example.test"
+            profile = {"email":email,"password":"securepassword123"}
+            self.assertEqual(self.register(first,email)[0],201)
+            self.assertEqual(self.request(second,"/api/login",profile)[0],200)
+            for address in ("absent@example.test",email):
+                self.assertEqual(self.request(guest,"/api/forgot",{"email":address}),(202,{"ok":True}))
+            code = inbox(folder)
+            reset = {"code":code,"password":"updated-secret-123"}
+            with demo.connect() as db:
+                row = db.execute("SELECT digest FROM recovery").fetchone()
+                self.assertEqual(row[0],hashlib.sha256(code.encode()).hexdigest())
+                db.execute("UPDATE recovery SET expires_at=1")
+            self.assertEqual(self.request(guest,"/api/reset",reset)[0],400)
+            with tempfile.TemporaryDirectory() as next_folder, patch.object(demo,"OUTBOX",next_folder):
+                self.assertEqual(self.request(guest,"/api/forgot",{"email":email})[0],202)
+                reset["code"] = inbox(next_folder)
+            self.assertEqual(self.request(guest,"/api/reset",{**reset,"password":"short"})[0],400)
+            with ThreadPoolExecutor(2) as pool:
+                results = [pool.submit(self.request,self.client(),"/api/reset",reset) for _ in range(2)]
+                self.assertEqual(sorted(f.result()[0] for f in results),[200,400])
+            for client in (first,second):
+                self.assertEqual(self.request(client,"/api/me")[0],401)
+            self.assertEqual(self.request(guest,"/api/login",profile)[0],401)
+            profile["password"] = reset["password"]
+            self.assertEqual(self.request(guest,"/api/login",profile)[0],200)
+            self.assertEqual(self.request(guest,"/api/reset",reset)[0],400)
+
     def test_request_record_is_one_write(self) -> None:
         import time
         from unittest.mock import patch

@@ -97,10 +97,23 @@ button{min-height:32px}
 body>div:has(#chart-wrapper){grid-template-columns:minmax(0,1fr)}
 body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;align-self:center}
 }
+.auth-title{background:#3454bc}
+.auth-tab.active,.recovery-link{color:#2549b3}
+.recovery-link{font-size:13px;text-decoration:underline;padding:12px 0}
+.auth-submit{background:#24743c}
+.auth-main input,.auth-main select{border-color:#798393}
+.auth-main input:focus-visible,.auth-main button:focus-visible,.auth-tab:focus-visible{outline-color:#1746c0!important}
+.auth-main,.auth-main form,.auth-layout,.auth-card{min-width:0}
+.auth-main form{display:flow-root}
+.auth-main form.hidden{display:none}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+[tabindex="0"]:focus-visible{outline:2px solid #93c5fd;outline-offset:-3px}
+.btn-sell span,.btn-buy span{color:white}
+.auth-main .auth-error{overflow-wrap:anywhere}
 </style></head>
 <body class="select-none text-xs">
 
-  <div id="auth-screen" class="auth-screen" aria-label="Demo account access">
+  <div id="auth-screen" class="auth-screen" role="region" aria-label="Demo account access">
     <div class="auth-card">
       <div class="auth-title">Trading accounts: Institutional Trader</div>
       <div class="auth-layout">
@@ -113,9 +126,32 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
             <h2>Connect to account</h2>
             <label for="login-email">Email</label><input id="login-email" type="email" autocomplete="username" required placeholder="Enter email">
             <label for="login-password">Password</label><input id="login-password" type="password" autocomplete="current-password" required placeholder="Enter password">
+            <button type="button" id="forgot-link" class="recovery-link">Forgot password?</button>
             <p class="auth-note">Server: Institutional Trader Demo</p>
             <p class="auth-error" id="login-error" role="alert"></p>
             <button class="auth-submit" type="submit">Connect to account</button>
+          </form>
+          <form id="forgot-form" class="hidden">
+            <h2>Recover your account</h2>
+            <label for="forgot-email">Account email</label>
+            <input id="forgot-email" required type="email" autocomplete="username" maxlength="254">
+            <p class="auth-note">Enter the email you used to open your demo account.</p>
+            <p role="alert" id="forgot-error" class="auth-error"></p>
+            <button class="auth-submit" type="submit">Send recovery code</button>
+            <button type="button" class="recovery-link" id="have-code">I already have a code</button>
+          </form>
+          <form id="reset-form" class="hidden">
+            <h2>Set a new password</h2>
+            <p class="auth-note" role="status" id="reset-note">Enter your recovery code within 15 minutes.</p>
+            <label for="reset-code">Recovery code</label>
+            <input id="reset-code" autocomplete="one-time-code" required pattern="[a-fA-F0-9]{32}" maxlength="32" spellcheck="false" autocapitalize="none">
+            <label for="reset-password">New password (10+ characters)</label>
+            <input type="password" id="reset-password" autocomplete="new-password" required minlength="10" maxlength="200">
+            <label for="reset-confirm">Confirm new password</label>
+            <input type="password" id="reset-confirm" autocomplete="new-password" required minlength="10" maxlength="200">
+            <p class="auth-error" role="alert" id="reset-error"></p>
+            <button class="auth-submit" type="submit">Reset password</button>
+            <button type="button" class="recovery-link" id="new-code">Request another code</button>
           </form>
           <form id="register-form" class="hidden" data-action="submitRegister">
             <h2>Open Demo account</h2>
@@ -214,7 +250,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
         <span class="text-[10px] text-gray-400 font-normal">Symbols (8)</span>
       </div>
 
-      <div class="flex-1 overflow-y-auto">
+      <div tabindex="0" role="region" aria-label="Market watch" class="flex-1 overflow-y-auto">
         <table class="w-full text-[11px] text-left">
           <thead class="bg-[#181f2a] text-gray-400 sticky top-0 border-b mt-border font-medium">
             <tr>
@@ -262,14 +298,14 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
 
         <!-- Buy Box -->
         <button data-action="quickTrade-BUY" class="btn-buy text-white px-3 py-1.5 rounded-r text-right min-w-[78px] transition active:scale-95 shadow">
-          <span class="block text-[10px] uppercase font-bold text-green-200">BUY</span>
+          <span class="block text-[10px] uppercase font-bold text-white">BUY</span>
           <span id="oct-ask-price" class="font-mono text-xs font-black block">68422</span>
         </button>
       </div>
 
       <!-- Main HTML5 Canvas Chart -->
       <div class="flex-1 relative w-full h-full" id="chart-wrapper">
-        <canvas id="chart-canvas" aria-label="Simulated BTCUSD prices" class="w-full h-full block"></canvas>
+        <canvas id="chart-canvas" role="img" aria-label="Simulated BTCUSD prices" class="w-full h-full block"></canvas>
       </div>
     </div>
 
@@ -288,7 +324,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       </div>
 
       <!-- Asks Ladder (Red) -->
-      <div id="dom-asks" class="flex-1 overflow-y-auto flex flex-col justify-end divide-y divide-gray-800/40 text-[11px] font-mono">
+      <div id="dom-asks" tabindex="0" role="region" aria-label="Order book asks" class="flex-1 overflow-y-auto flex flex-col justify-end divide-y divide-gray-800/40 text-[11px] font-mono">
         <!-- Rendered dynamically -->
       </div>
 
@@ -299,7 +335,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       </div>
 
       <!-- Bids Ladder (Green) -->
-      <div id="dom-bids" class="flex-1 overflow-y-auto divide-y divide-gray-800/40 text-[11px] font-mono">
+      <div id="dom-bids" tabindex="0" role="region" aria-label="Order book bids" class="flex-1 overflow-y-auto divide-y divide-gray-800/40 text-[11px] font-mono">
         <!-- Rendered dynamically -->
       </div>
 
@@ -334,7 +370,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
     </div>
 
     <!-- Tab Contents Container -->
-    <div class="flex-1 overflow-y-auto p-1 font-mono text-[11px]">
+    <div tabindex="0" role="region" aria-label="Account activity" class="flex-1 overflow-y-auto p-1 font-mono text-[11px]">
 
       <!-- TAB 1: Open Positions -->
       <div id="tab-content-trade" class="block">
@@ -406,7 +442,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
   </div>
 
   <!-- 5. Bottom Account Margin Status Bar (MetaTrader Signature) -->
-  <footer class="h-6 bg-[#12161c] border-t mt-border flex items-center justify-between px-3 text-[11px] font-mono text-gray-300">
+  <footer tabindex="0" aria-label="Account totals" class="h-6 bg-[#12161c] border-t mt-border flex items-center justify-between px-3 text-[11px] font-mono text-gray-300">
     <div class="flex items-center space-x-6">
       <span>Balance: <b id="bar-balance" class="text-white">$10,000.00</b></span>
       <span>Equity: <b id="bar-equity" class="text-emerald-400">$10,000.00</b></span>
@@ -647,10 +683,51 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
     }
 
     function showAuthTab(tab) {
-      document.getElementById('login-form').classList.toggle('hidden', tab !== 'login');
-      document.getElementById('register-form').classList.toggle('hidden', tab !== 'register');
+      for (const name of ['login','register','forgot','reset']) {
+        const form = document.getElementById(name+'-form');
+        form.classList.toggle('hidden',name !== tab);
+        if (name === 'reset' && tab !== name) form.reset();
+      }
+      document.querySelector('#'+tab+'-form input').focus();
       document.getElementById('auth-login-tab').classList.toggle('active', tab === 'login');
       document.getElementById('auth-register-tab').classList.toggle('active', tab === 'register');
+    }
+
+    const field = id => document.getElementById(id);
+    field('forgot-link').onclick = () => {
+      field('forgot-email').value = field('login-email').value;
+      showAuthTab('forgot');
+    };
+    field('have-code').onclick = () => showAuthTab('reset');
+    field('new-code').onclick = () => showAuthTab('forgot');
+    for (const name of ['forgot','reset']) {
+      field(name+'-form').addEventListener('submit',async event => {
+        event.preventDefault();
+        if (event.currentTarget.querySelector('button').disabled) return;
+        const error = field(name+'-error');
+        error.textContent = '';
+        if (name==='reset' && field('reset-password').value !== field('reset-confirm').value) {
+          error.textContent = 'Passwords do not match.';
+          field('reset-confirm').focus();
+          return;
+        }
+        busy(true);
+        try {
+          if (name==='forgot') {
+            await api('/api/forgot',{email:field('forgot-email').value});
+            field('reset-note').textContent = 'If this email has an account, check your inbox. The code expires in 15 minutes. Wait a minute before requesting another.';
+            showAuthTab('reset');
+          } else {
+            await api('/api/reset',{code:field('reset-code').value.toLowerCase(),password:field('reset-password').value});
+            field('login-password').value = '';
+            field('login-email').value = field('forgot-email').value;
+            showAuthTab('login');
+            field('login-error').textContent = 'Password changed. Sign in with your new password.';
+          }
+        } catch (exc) {
+          error.textContent = exc.message;
+        } finally { busy(false); }
+      });
     }
 
     function transient(error) {
@@ -1171,7 +1248,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
             <div class="text-right z-10 text-gray-200">${l.totalQty}</div>
           </div>
         `;
-      }).join('') || '<div class="text-center py-2 text-gray-500 text-[10px]">No Asks</div>';
+      }).join('') || '<div class="text-center py-2 text-gray-400 text-[10px]">No Asks</div>';
 
       const sortedBids = Array.from(engine.bids.values()).sort((a, b) => b.price - a.price).slice(0, 6);
       const maxBidQty = Math.max(1, ...sortedBids.map(l => l.totalQty));
@@ -1185,7 +1262,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
             <div></div>
           </div>
         `;
-      }).join('') || '<div class="text-center py-2 text-gray-500 text-[10px]">No Bids</div>';
+      }).join('') || '<div class="text-center py-2 text-gray-400 text-[10px]">No Bids</div>';
 
       // 4. Open Positions & Dynamic PnL calculation
       let totalFloatingPnL = 0;
@@ -1230,7 +1307,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       });
       if (changed) {
         positionRows = account.positions.slice();
-        positionsBody.innerHTML = fragments.join('') || '<tr><td colspan="10" class="text-center py-4 text-gray-500 italic">No open market positions</td></tr>';
+        positionsBody.innerHTML = fragments.join('') || '<tr><td colspan="10" class="text-center py-4 text-gray-400 italic">No open market positions</td></tr>';
       }
 
       // 5. Partial fills change volume even when the order count stays the same.
@@ -1248,7 +1325,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
               <button data-o="${o.ticket}" class="px-1.5 py-0.5 rounded bg-red-600/30 hover:bg-red-600 text-red-200 text-[10px]">Cancel</button>
             </td>
           </tr>
-        `).join('') || '<tr><td colspan="6" class="text-center py-4 text-gray-500 italic">No pending limit orders</td></tr>';
+        `).join('') || '<tr><td colspan="6" class="text-center py-4 text-gray-400 italic">No pending limit orders</td></tr>';
       }
 
       // 6. Closed trades are immutable and prepended to history.
@@ -1265,7 +1342,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
             <td class="py-1 px-2">${h.closePrice.toFixed(2)}</td>
             <td class="py-1 px-2 text-right font-bold ${h.profit >= 0 ? 'text-emerald-400' : 'text-red-400'}">${h.profit >= 0 ? '+' : ''}$${h.profit.toFixed(2)}</td>
           </tr>
-        `).join('') || '<tr><td colspan="7" class="text-center py-4 text-gray-500 italic">No closed trades</td></tr>';
+        `).join('') || '<tr><td colspan="7" class="text-center py-4 text-gray-400 italic">No closed trades</td></tr>';
       }
 
       // 7. Margin Status Bar Updates
@@ -1405,6 +1482,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
     function openOrderModal() {
       if (!modal.classList.contains('hidden')) return;
       openerElement = document.activeElement;
+      terminal.forEach(el => el.inert = el !== modal);
       document.getElementById('order-modal').classList.remove('hidden');
       document.getElementById('modal-type').focus();
       document.getElementById('modal-price').value = engine.lastPrice.toFixed(0);
@@ -1412,6 +1490,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
     function closeOrderModal() {
       if (modal.classList.contains('hidden')) return;
       modal.classList.add('hidden');
+      if (!locked) terminal.forEach(el => el.inert = false);
       openerElement.focus();
     }
     function toggleModalFields() {

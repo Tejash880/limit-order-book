@@ -17,6 +17,7 @@ import os
 import re
 import secrets
 import signal
+import smtplib
 import sqlite3
 import ssl
 import sys
@@ -26,6 +27,7 @@ import traceback
 from collections import deque
 from collections.abc import Iterator
 from contextlib import contextmanager
+from email.message import EmailMessage
 from http import HTTPStatus
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -57,6 +59,65 @@ def public_origin() -> str:
 
 
 ORIGIN = public_origin()
+SMTP_HOST = os.environ.get("TRADER_SMTP_HOST", "")
+SMTP_USER = os.environ.get("TRADER_SMTP_USER", "")
+SMTP_PASSWORD = os.environ.get("TRADER_SMTP_PASSWORD", "")
+SENDER = os.environ.get("TRADER_SMTP_FROM", "")
+OUTBOX = os.environ.get("TRADER_TEST_OUTBOX", "")
+if (ORIGIN or any((SMTP_HOST, SMTP_USER, SMTP_PASSWORD, SENDER))) and (
+        OUTBOX or not all((SMTP_HOST, SMTP_USER, SMTP_PASSWORD, SENDER)) or not re.fullmatch(
+            r"[^@\s<>]+@[^@\s<>]+", SENDER)):
+    raise ValueError("Configure all TRADER_SMTP settings and disable the test mailbox")
+if OUTBOX and (not Path(OUTBOX).is_absolute() or not Path(OUTBOX).is_dir()):
+    raise ValueError("TRADER_TEST_OUTBOX requires an existing private absolute directory")
+mail_slots = threading.BoundedSemaphore(3)
+RECOVERY = ("/api/forgot", "/api/reset")
+AUTH_ROUTES = ("/api/login","/api/register",*RECOVERY)
+
+
+def deliver(email: str, code: str) -> None:
+    message = EmailMessage()
+    message["From"] = SENDER or "demo@example.test"
+    message["To"] = email
+    message["Subject"] = "Institutional Trader password recovery"
+    message.set_content(f"Your one-time recovery code is {code}\nIt expires in 15 minutes. "
+                        "If you did not request this, ignore this email.")
+    if OUTBOX:
+        path = Path(OUTBOX) / (secrets.token_hex(16) + ".eml")
+        with path.open("xb") as mailbox:
+            mailbox.write(message.as_bytes())
+        return
+    with smtplib.SMTP_SSL(SMTP_HOST, 465, timeout=6, context=ssl.create_default_context()) as smtp:
+        smtp.login(SMTP_USER, SMTP_PASSWORD)
+        smtp.send_message(message, to_addrs=[email])
+
+
+def issue_code(email: str, request_id: str) -> None:
+    try:
+        code = secrets.token_hex(16)
+        digest = hashlib.sha256(code.encode()).hexdigest()
+        now = int(time.time())
+        with connect() as db:
+            db.execute("DELETE FROM recovery WHERE expires_at<=?", (now,))
+            issued = db.execute("""INSERT INTO recovery(user_id,digest,expires_at)
+                SELECT id,?,? FROM users WHERE email=?
+                ON CONFLICT(user_id) DO UPDATE SET digest=excluded.digest,expires_at=excluded.expires_at
+                WHERE recovery.expires_at<=?""",(digest,now+900,email,now+840))
+            if not issued.rowcount:
+                return
+        try:
+            deliver(email,code)
+        except Exception:
+            with connect() as db:
+                db.execute("DELETE FROM recovery WHERE digest=?", (digest,))
+            raise
+    except Exception:
+        logger.exception(request_id)
+    finally:
+        mail_slots.release()
+
+
+
 auth_slots = threading.BoundedSemaphore(3)
 
 
@@ -108,6 +169,14 @@ def migrate(up: bool = True) -> None:
         version = db.execute("PRAGMA user_version").fetchone()[0]
         if version not in (0, 1):
             raise RuntimeError("Unsupported schema")
+        if up:
+            db.execute("""CREATE TABLE IF NOT EXISTS recovery (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                digest TEXT NOT NULL UNIQUE CHECK(length(digest)=64),
+                expires_at INTEGER NOT NULL CHECK(expires_at>0))""")
+            db.execute("CREATE INDEX IF NOT EXISTS recovery_expiry ON recovery(expires_at)")
+        else:
+            db.execute("DROP TABLE IF EXISTS recovery")
         if version == int(up):
             return
         if up:
@@ -384,10 +453,12 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/register" and (DB_PATH.parent / "registration.disabled").is_file():
                 self.send_json(503,{"error":"Registration temporarily paused."})
                 return
-            if path in ("/api/login","/api/register"):
+            if path in AUTH_ROUTES:
                 address = self.client_address[0]
                 if ORIGIN:
                     address = str(ipaddress.ip_address(self.headers.get("X-Real-IP","")))
+                if path in RECOVERY:
+                    address = path + ":" + address
                 with lock:
                     if len(attempts) >= 4096:
                         for key in list(attempts):
@@ -400,12 +471,12 @@ class Handler(BaseHTTPRequestHandler):
                     now = time.monotonic()
                     while queue and queue[0] <= now-60:
                         queue.popleft()
-                    if len(queue)>=30:
+                    if len(queue)>=(6 if path in RECOVERY else 30):
                         self.send_json(429,{"error":"Please wait a minute before trying again."})
                         return
                     queue.append(now)
             data = self.read_json()
-            allowed = {"/api/register":{"first_name","last_name","phone","account_type","hedge","email","password","agree","deposit","leverage"},
+            allowed = {"/api/forgot":{"email"}, "/api/reset":{"code","password"}, "/api/register":{"first_name","last_name","phone","account_type","hedge","email","password","agree","deposit","leverage"},
                        "/api/login":{"email","password"}, "/api/state":{"state","revision","owner"}, "/api/logout":set()}
             if path in allowed and set(data)-allowed[path]:
                 raise ValueError("Unexpected fields")
@@ -417,13 +488,17 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Expected integer")
             if type(data.get("hedge",False)) is not bool:
                 raise ValueError("Invalid hedge mode")
-            if path in ("/api/register","/api/login"):
+            if path in AUTH_ROUTES:
                 if not auth_slots.acquire(timeout=2):
                     self.send_json(503,{"error":"Busy. Try again shortly."})
                     return
                 try:
                     if path == "/api/register":
                         self.register(data)
+                    elif path == "/api/forgot":
+                        self.forgot(data)
+                    elif path == "/api/reset":
+                        self.reset_password(data)
                     else:
                         self.login(data)
                 finally:
@@ -437,6 +512,41 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, TypeError, RecursionError, OverflowError):
             self.send_json(400, {"error": "Check the submitted fields and try again."})
 
+    def forgot(self, data: dict[str, Any]) -> None:
+        email = str(data.get("email","")).strip().lower()
+        if not re.fullmatch(r"[a-z0-9._+%-]+@[a-z0-9.-]+\.[a-z]{2,}",email):
+            raise ValueError("Invalid address")
+        if not (OUTBOX or SMTP_HOST):
+            self.send_json(503,{"error":"Email delivery is not configured. Contact the demo operator."})
+            return
+        if not mail_slots.acquire(blocking=False):
+            self.send_json(503,{"error":"Please try again shortly."})
+            return
+        threading.Thread(target=issue_code,args=(email,self.request_id),daemon=False).start()
+        self.send_json(202,{"ok":True})
+
+    def reset_password(self, data: dict[str, Any]) -> None:
+        code = data.get("code")
+        password = str(data.get("password",""))
+        if not isinstance(code,str) or not re.fullmatch("[0-9a-f]{32}",code) or not (
+                10<=len(password)<=200 and password.strip()):
+            raise ValueError("Invalid recovery fields")
+        digest = hashlib.sha256(code.encode()).hexdigest()
+        with connect() as db:
+            match = db.execute("SELECT user_id FROM recovery WHERE digest=? AND expires_at>?",
+                               (digest,int(time.time()))).fetchone()
+            if match is not None:
+                hashed = password_hash(password)
+                consumed = db.execute("DELETE FROM recovery WHERE digest=? AND expires_at>?",
+                                      (digest,int(time.time())))
+                if consumed.rowcount:
+                    db.execute("UPDATE users SET password_hash=? WHERE id=?", (hashed,match[0]))
+                    db.execute("DELETE FROM sessions WHERE user_id=?", (match[0],))
+                    db.commit()
+                    self.send_json(200,{"ok":True})
+                    return
+        self.send_json(400,{"error":"Invalid or expired code. Request a new one."})
+
     def register(self, data: dict[str, Any]) -> None:
         email = str(data.get("email", "")).strip().lower()
         password = str(data.get("password", ""))
@@ -448,7 +558,7 @@ class Handler(BaseHTTPRequestHandler):
         leverage = int(data.get("leverage", 100))
         if not first or not last or len(first) > 80 or len(last) > 80:
             raise ValueError("Enter your first and last name")
-        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+",email) or len(email) > 254:
+        if not re.fullmatch(r"[a-z0-9._+%-]+@[a-z0-9.-]+\.[a-z]{2,}",email) or len(email) > 254:
             raise ValueError("Enter a valid email address")
         if not password.strip() or len(password) < 10 or len(password) > 200:
             raise ValueError("Password must be 10 to 200 characters")
@@ -482,6 +592,11 @@ class Handler(BaseHTTPRequestHandler):
                 user = db.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
             if user is None or not verify_password(password, user["password_hash"]):
                 self.send_json(401, {"error": "Incorrect email or password"})
+                return
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM users WHERE id=? AND password_hash=?",
+                          (user["id"],user["password_hash"])).fetchone() is None:
+                self.send_json(401,{"error":"Password changed. Sign in again."})
                 return
             if not user["password_hash"].startswith("$argon2id$"):
                 db.execute("UPDATE users SET password_hash=? WHERE id=?",(password_hash(password),user["id"]))

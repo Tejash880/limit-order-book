@@ -17,6 +17,55 @@ reseeded after reload and pending orders may match the fresh liquidity. The serv
 stores a user's practice state, not an authoritative financial ledger. Never use
 these balances for prizes, rankings, payments or live execution.
 
+## Password recovery
+
+Select **Forgot password?**, enter your account email, and copy the code from the
+recovery message. Enter it with a new password of 10 to 200 characters. Resetting
+signs out all sessions. Codes expire in 15 minutes and can only be used once.
+A replacement code can be requested after one minute. Each recovery endpoint
+accepts six requests per client IP per minute. A delivery failure invalidates the
+code and logs a request ID. When delivery is disabled, the form explains that
+the operator needs to configure it.
+
+### Private local testing
+
+Only use this mode with synthetic accounts on your own machine. Everyone who
+can read the mailbox can reset those accounts. The terminal never serves the
+mail directory. Use a private folder outside the repository and remove the test
+messages after the session. PowerShell example from a checkout with demo
+dependencies installed
+
+~~~powershell
+$demoFolder = Join-Path $env:LOCALAPPDATA "InstitutionalTraderDemo"
+$env:TRADER_TEST_OUTBOX = Join-Path $demoFolder "TestMail"
+New-Item -ItemType Directory -Force -Path $env:TRADER_TEST_OUTBOX
+$env:TRADER_DB = Join-Path $demoFolder "practice.sqlite3"
+python sim/demo_server.py
+~~~
+
+With the installed wheel use institutional-trader in place of the final line.
+Read the newest .eml in TestMail with a text editor. No messages are sent
+externally in this mode. Unset TRADER_TEST_OUTBOX before configuring SMTP.
+Never share a test mailbox between untrusted users.
+
+### Email delivery
+
+For actual email, set TRADER_SMTP_HOST, TRADER_SMTP_USER, TRADER_SMTP_PASSWORD
+and TRADER_SMTP_FROM in the service secret manager. Use an authenticated SMTP
+provider supporting implicit TLS on port 465 with a verified sender address.
+TRADER_ORIGIN requires these settings and rejects test mailbox mode. Requests
+are acknowledged before delivery. Monitor error events for provider failures.
+There is no persistent delivery queue. A restart during delivery can require
+a fresh request. Validate delivery to a controlled mailbox before public use.
+
+### Accessibility regression tests
+
+Install axe-core 4.14.1 with npm in a separate QA directory and run
+python qa/accessibility.py with the path to axe.min.js as the argument.
+The CI workflow repeats this test across ten screen states at three widths.
+Automated tests cover selected WCAG A and AA rules. Manually review flagged
+items and test with assistive technologies before a public release.
+
 ## Public pilot configuration
 
 Use one instance with local persistent storage, an unprivileged service account

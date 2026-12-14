@@ -1,5 +1,6 @@
 """Run from the repository root with Selenium and Chrome installed."""
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -23,6 +24,7 @@ def run() -> None:
     os.environ["SE_AVOID_STATS"]="true"
     with tempfile.TemporaryDirectory() as tmp:
         demo.DB_PATH = Path(tmp)/"qa.db"
+        demo.OUTBOX = tmp
         demo.init_db()
         with ThreadingHTTPServer(("127.0.0.1",0),demo.Handler) as server, ExitStack() as cleanup:
             worker = threading.Thread(target=server.serve_forever)
@@ -97,8 +99,24 @@ def run() -> None:
                     wait.until(conditions.staleness_of(old_screen))
                     wait.until(lambda d: el("auth-screen").is_displayed())
                 wait.until(lambda d: el("auth-login-tab").is_enabled())
-                el("login-email").send_keys("Alpha@example.test")
-                el("login-password").send_keys("OnlyDemo12345",Keys.ENTER)
+                el("forgot-link").send_keys(Keys.ENTER)
+                el("forgot-email").send_keys("Alpha@example.test",Keys.ENTER)
+                wait.until(lambda d: el("reset-code").is_displayed())
+                def received_code() -> str:
+                    for message in Path(tmp).glob("*.eml"):
+                        code = re.search(r"code is ([0-9a-f]{32})", message.read_text("utf8"))
+                        if code:
+                            return code[1]
+                    return ""
+                el("reset-code").send_keys(wait.until(lambda d: received_code()))
+                el("reset-password").send_keys("NewDemoSecret123")
+                el("reset-confirm").send_keys("DifferentDemo123",Keys.ENTER)
+                wait.until(lambda d: "match" in el("reset-error").text)
+                assert browser.switch_to.active_element == el("reset-confirm")
+                el("reset-confirm").clear()
+                el("reset-confirm").send_keys("NewDemoSecret123",Keys.ENTER)
+                wait.until(lambda d: "Password changed" in el("login-error").text)
+                el("login-password").send_keys("NewDemoSecret123",Keys.ENTER)
                 wait.until(lambda d: el("open-positions-count").text=="1")
                 click("#positions-table-body button")
                 click("button[data-action^='quickLimitFromDOM'][data-action*='BUY']")
