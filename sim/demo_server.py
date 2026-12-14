@@ -6,7 +6,9 @@ This is a paper trading demo, not a brokerage or live execution service.
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import ipaddress
 import logging
 import math
 import os
@@ -43,6 +45,22 @@ DB_PATH = Path(os.environ.get("TRADER_DB", str(ROOT / "demo_accounts.sqlite3")))
 COOKIE = "institutional_trader_session"
 SESSION_SECONDS = 60 * 60 * 24 * 7
 MAX_BODY = 1_000_000
+TERMINAL = (ROOT / "orderbook_ui.html").read_text("utf-8")
+SCRIPT = TERMINAL.split("<script>",1)[1].split("</script>",1)[0]
+SCRIPT_HASH = base64.b64encode(hashlib.sha256(SCRIPT.encode()).digest()).decode()
+
+
+def public_origin() -> str:
+    origin = os.environ.get("TRADER_ORIGIN","")
+    if origin and (not re.fullmatch(r"https://[a-z0-9-]+(?:\.[a-z0-9-]+)+",origin)
+                   or not os.environ.get("TRADER_DB") or not DB_PATH.is_absolute()):
+        raise ValueError("Set TRADER_ORIGIN to an HTTPS hostname and TRADER_DB to an absolute persistent path")
+    return origin
+
+
+ORIGIN = public_origin()
+auth_slots = threading.BoundedSemaphore(3)
+
 
 
 @contextmanager
@@ -59,6 +77,7 @@ def connect() -> Iterator[sqlite3.Connection]:
 
 def init_db() -> None:
     with connect() as db:
+        db.execute("PRAGMA journal_mode=WAL")
         db.executescript("""
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY,
@@ -159,7 +178,11 @@ def check_state(state: dict[str, Any]) -> None:
         if not isinstance(rows,list) or len(rows)>5000:
             raise ValueError("Invalid rows")
         for row in rows:
-            if not isinstance(row,dict) or set(row)!=set(fields.split()) | {"ticket","type","volume"}:
+            if group=="pendingOrders" and isinstance(row,dict) and "sl" in row:
+                expected = "id price sl tp"
+            else:
+                expected = fields
+            if not isinstance(row,dict) or set(row)!=set(expected.split()) | {"ticket","type","volume"}:
                 raise ValueError("Invalid trade fields")
             ticket = row["ticket"]
             if type(ticket) is not int or not 10001 <= ticket < counter or ticket in seen:
@@ -178,6 +201,10 @@ def check_state(state: dict[str, Any]) -> None:
             for key in ("volume","qty","price","openPrice","closePrice","profit","sl","tp"):
                 if key in row and not (key in ("sl","tp") and row[key] is None) and (not number(row[key]) or (key!="profit" and row[key]<=0)):
                         raise ValueError("Invalid trade value")
+            if row["volume"]>1000 or not float(row["volume"]*10).is_integer():
+                raise ValueError("Invalid lot size")
+            if group=="positions" and (type(row["qty"]) is not int or row["qty"] != round(row["volume"]*10)):
+                raise ValueError("Inconsistent fill quantity")
 
 
 class ErrorFormatter(logging.Formatter):
@@ -213,7 +240,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options","DENY")
         self.send_header("Referrer-Policy","no-referrer")
         self.send_header("X-Content-Type-Options","nosniff")
-        self.send_header("Content-Security-Policy","default-src 'none'; img-src data:; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
+        if ORIGIN:
+            self.send_header("Strict-Transport-Security","max-age=31536000")
+        self.send_header("Content-Security-Policy",f"default-src 'none'; img-src data:; script-src 'sha256-{SCRIPT_HASH}'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
         super().end_headers()
 
     def handle(self) -> None:
@@ -238,7 +267,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         if cookie is not None:
-            self.send_header("Set-Cookie", cookie + ("; Secure" if isinstance(self.connection, ssl.SSLSocket) else ""))
+            self.send_header("Set-Cookie", cookie + ("; Secure" if ORIGIN or isinstance(self.connection, ssl.SSLSocket) else ""))
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -300,7 +329,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(503,{"ready":False})
             return
         if path == "/" or path == "/sim/orderbook_ui.html":
-            body = (ROOT / "orderbook_ui.html").read_bytes()
+            body = TERMINAL.encode()
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
@@ -326,7 +355,8 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path
         origin = self.headers.get("Origin")
         host = self.headers.get("Host", "")
-        if origin and origin != "http://" + host:
+        if (ORIGIN and (origin != ORIGIN or "https://" + host != ORIGIN)) or (
+                not ORIGIN and origin and origin != "http://" + host):
             self.send_json(403, {"error": "Invalid origin"})
             return
         try:
@@ -334,8 +364,18 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(503,{"error":"Registration temporarily paused."})
                 return
             if path in ("/api/login","/api/register"):
+                address = self.client_address[0]
+                if ORIGIN:
+                    address = str(ipaddress.ip_address(self.headers.get("X-Real-IP","")))
                 with lock:
-                    queue = attempts.setdefault(self.client_address[0],deque())
+                    if len(attempts) >= 4096:
+                        for key in list(attempts):
+                            if not attempts[key] or attempts[key][-1] <= time.monotonic()-60:
+                                del attempts[key]
+                        if len(attempts)>=4096 and address not in attempts:
+                            self.send_json(429,{"error":"Busy. Try again shortly."})
+                            return
+                    queue = attempts.setdefault(address,deque())
                     now = time.monotonic()
                     while queue and queue[0] <= now-60:
                         queue.popleft()
@@ -356,10 +396,17 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Expected integer")
             if type(data.get("hedge",False)) is not bool:
                 raise ValueError("Invalid hedge mode")
-            if path == "/api/register":
-                self.register(data)
-            elif path == "/api/login":
-                self.login(data)
+            if path in ("/api/register","/api/login"):
+                if not auth_slots.acquire(timeout=2):
+                    self.send_json(503,{"error":"Busy. Try again shortly."})
+                    return
+                try:
+                    if path == "/api/register":
+                        self.register(data)
+                    else:
+                        self.login(data)
+                finally:
+                    auth_slots.release()
             elif path == "/api/state":
                 self.save_state(data)
             elif path == "/api/logout":
@@ -383,7 +430,7 @@ class Handler(BaseHTTPRequestHandler):
         if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+",email) or len(email) > 254:
             raise ValueError("Enter a valid email address")
         if not password.strip() or len(password) < 10 or len(password) > 200:
-            raise ValueError("Password must be 10Ã¢â‚¬â€œ200 characters")
+            raise ValueError("Password must be 10 to 200 characters")
         if len(phone) > 40 or account_type not in ("Forex Hedged USD", "Forex Netting USD"):
             raise ValueError("Invalid account details")
         if not 1000 <= deposit <= 1_000_000 or leverage not in (10, 25, 50, 100):
@@ -435,6 +482,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(401, {"error": "Session expired"})
                 return
             revision = data.get("revision")
+            if (type(revision) is int and data.get("owner")==user["id"] and
+                    revision >= 0 and revision+1 == user["revision"] and encoded == user["state"]):
+                self.send_json(200, {"revision": user["revision"]})
+                return
             if type(revision) is not int or data.get("owner") != user["id"] or revision != user["revision"]:
                 self.send_json(409, {"error": "Account changed. Reload before continuing."})
                 return
@@ -463,7 +514,8 @@ class DemoServer(ThreadingHTTPServer):
 
 def main() -> None:
     init_db()
-    with DemoServer(("127.0.0.1", 8765), Handler) as server:
+    # Keep the WAL open across short requests so SQLite need not recreate it for each save.
+    with connect(), DemoServer(("127.0.0.1", 8765), Handler) as server:
         stop = threading.Event()
         def shutdown(signum: int, frame: object) -> None:
             stop.set()

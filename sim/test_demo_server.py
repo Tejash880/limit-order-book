@@ -128,11 +128,50 @@ class DemoAccountTests(unittest.TestCase):
         demo.init_db()
         demo.init_db()
         with demo.connect() as db:
+            self.assertEqual(db.execute("PRAGMA journal_mode").fetchone()[0],"wal")
             self.assertFalse(db.execute("PRAGMA foreign_key_check").fetchall())
             self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
             self.assertIn("session_owner", db.execute("EXPLAIN QUERY PLAN SELECT * FROM sessions WHERE user_id=1").fetchone()[3])
             with self.assertRaises(sqlite3.IntegrityError):
                 db.execute("INSERT INTO sessions VALUES ('invalid',-1,1)")
+
+    def test_limit_and_pause(self) -> None:
+        import time
+        from collections import deque
+        from unittest.mock import patch
+        with patch.object(demo,"attempts",{"127.0.0.1":deque([time.monotonic()]*30)}):
+            self.assertEqual(self.request(self.client(),"/api/login",{})[0],429)
+        flag = demo.DB_PATH.parent/"registration.disabled"
+        flag.touch()
+        try:
+            self.assertEqual(self.request(self.client(),"/api/register",{})[0],503)
+        finally:
+            flag.unlink()
+
+    def test_save_replay(self) -> None:
+        client = self.client()
+        owner = self.register(client, "retry@example.test")[1]["user"]["id"]
+        payload = {"owner":owner, "revision":0, "state":{"account":{
+            "balance":25000,"positions":[],"pendingOrders":[],"closedHistory":[]},"ticketCounter":10001}}
+        for _ in range(3):
+            self.assertEqual(self.request(client,"/api/state",payload),(200,{"revision":1}))
+        self.assertEqual(self.request(client,"/api/me")[1]["user"]["revision"],1)
+
+    def test_public_proxy(self) -> None:
+        from unittest.mock import patch
+        origin = "https://demo.example.test"
+        with patch.object(demo,"ORIGIN",origin):
+            headers = {"Origin":origin,"Host":"demo.example.test","X-Real-IP":"192.0.2.10",
+                       "Content-Type":"application/json"}
+            body = {"email":"proxy@example.test","password":"securepassword123",
+                    "first_name":"Demo","last_name":"Trader","deposit":25000,"leverage":50,"agree":True}
+            with self.client().open(Request(self.base+"/api/register",json.dumps(body).encode(),headers)) as response:
+                self.assertEqual(response.status,201)
+                for attr in ("Secure","SameSite=Strict","HttpOnly"):
+                    self.assertIn(attr,response.headers["Set-Cookie"])
+                self.assertIn("sha256-",response.headers["Content-Security-Policy"])
+                self.assertIn("max-age=",response.headers["Strict-Transport-Security"])
+            self.assertEqual(self.request(self.client(),"/api/logout",{})[0],403)
 
     def test_concurrent_save(self) -> None:
         from concurrent.futures import ThreadPoolExecutor
@@ -141,7 +180,9 @@ class DemoAccountTests(unittest.TestCase):
         payload = {"owner": owner, "revision": 0, "state": {"account": {
             "balance": 25000, "positions": [], "pendingOrders": [], "closedHistory": []}, "ticketCounter": 10001}}
         with ThreadPoolExecutor(2) as pool:
-            results = [pool.submit(self.request, client, "/api/state", payload) for _ in range(2)]
+            results = [pool.submit(self.request, client, "/api/state",
+                       {**payload, "state":{**payload["state"],"ticketCounter":counter}})
+                       for counter in (10001,10002)]
             self.assertEqual(sorted(r.result()[0] for r in results), [200, 409])
 
     def test_invalid_registration_and_duplicate_email(self) -> None:

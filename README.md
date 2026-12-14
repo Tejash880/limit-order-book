@@ -1,3 +1,5 @@
+[Institutional Trader — simulator setup, testing and recovery](sim/DEMO_ACCOUNTS.md)
+
 # Limit Order Book (LOB) Matching Engine
 
 A deterministic, high-throughput, institutional-grade Limit Order Book matching engine written in Python 3.14 (standard library only), with an exhaustive testing suite (unit tests, Hypothesis property-based testing, differential fuzzing, and deterministic replay) and an agent-based market simulator.

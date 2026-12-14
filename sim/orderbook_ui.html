@@ -80,6 +80,23 @@ body .w-64{width:190px}
 body>div:has(#chart-wrapper){min-height:320px}
 }
 @media(max-width:500px){.auth-row{grid-template-columns:1fr}.auth-tab{padding:10px}.auth-main{padding:12px}}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #60a5fa!important;outline-offset:2px}
+#order-modal{overflow:auto;align-items:safe center}
+#account-label{overflow-wrap:anywhere;white-space:normal}
+@media(max-width:1100px){
+header,header div,footer,footer div,body>div:has(.tf-btn),body>div:has(.tf-btn) div,body>div.h-52>div:first-child{flex-wrap:wrap;height:auto;gap:5px;white-space:normal}
+header,footer,body>div:has(.tf-btn){padding:8px}
+body>div:has(#chart-wrapper){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:none;overflow:visible}
+body>div:has(#chart-wrapper)>div:has(#chart-wrapper){grid-column:1/-1;grid-row:1;height:350px}
+body .w-64{width:100%;height:300px;overflow:auto}
+#chart-wrapper{min-width:0}
+body>div.h-52{height:265px}
+button{min-height:32px}
+}
+@media(max-width:550px){
+body>div:has(#chart-wrapper){grid-template-columns:minmax(0,1fr)}
+body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;align-self:center}
+}
 </style></head>
 <body class="select-none text-xs">
 
@@ -88,11 +105,11 @@ body>div:has(#chart-wrapper){min-height:320px}
       <div class="auth-title">Trading accounts: Institutional Trader</div>
       <div class="auth-layout">
         <nav class="auth-nav" aria-label="Account options">
-          <button id="auth-login-tab" class="auth-tab active" onclick="showAuthTab('login')">🔗 &nbsp; Connect to account</button>
-          <button id="auth-register-tab" class="auth-tab" onclick="showAuthTab('register')">♧ &nbsp; Open Demo account</button>
+          <button id="auth-login-tab" class="auth-tab active" data-action="showAuthTab-login">🔗 &nbsp; Connect to account</button>
+          <button id="auth-register-tab" class="auth-tab" data-action="showAuthTab-register">♧ &nbsp; Open Demo account</button>
         </nav>
         <main class="auth-main">
-          <form id="login-form" onsubmit="submitLogin(event)">
+          <form id="login-form" data-action="submitLogin">
             <h2>Connect to account</h2>
             <label for="login-email">Email</label><input id="login-email" type="email" autocomplete="username" required placeholder="Enter email">
             <label for="login-password">Password</label><input id="login-password" type="password" autocomplete="current-password" required placeholder="Enter password">
@@ -100,13 +117,13 @@ body>div:has(#chart-wrapper){min-height:320px}
             <p class="auth-error" id="login-error" role="alert"></p>
             <button class="auth-submit" type="submit">Connect to account</button>
           </form>
-          <form id="register-form" class="hidden" onsubmit="submitRegister(event)">
+          <form id="register-form" class="hidden" data-action="submitRegister">
             <h2>Open Demo account</h2>
             <div class="auth-row"><div><label for="reg-first">First name</label><input id="reg-first" required maxlength="80" autocomplete="given-name"></div><div><label for="reg-last">Last name</label><input id="reg-last" required maxlength="80" autocomplete="family-name"></div></div>
             <label for="reg-email">Email</label><input id="reg-email" type="email" required autocomplete="username">
             <div class="auth-row"><div><label for="reg-password">Password (10+ characters)</label><input id="reg-password" type="password" required minlength="10" maxlength="200" autocomplete="new-password"></div><div><label for="reg-phone">Mobile phone (optional)</label><input id="reg-phone" type="tel" maxlength="40" autocomplete="tel"></div></div>
-            <label class="auth-check"><input id="reg-hedge" type="checkbox"> Use hedge in trading</label>
-            <label for="reg-type">Account type</label><select id="reg-type"><option>Forex Hedged USD</option><option>Forex Netting USD</option></select>
+            <label class="auth-check"><input id="reg-hedge" type="checkbox" checked disabled> Separate positions (hedging)</label>
+            <label for="reg-type">Account type</label><select id="reg-type"><option value="Forex Hedged USD">BTCUSD demo · USD</option></select>
             <div class="auth-row"><div><label for="reg-deposit">Demo deposit (USD)</label><input id="reg-deposit" type="number" min="1000" max="1000000" step="1" value="10000" required></div><div><label for="reg-leverage">Leverage</label><select id="reg-leverage"><option value="10">1:10</option><option value="25">1:25</option><option value="50">1:50</option><option value="100" selected>1:100</option></select></div></div>
             <label class="auth-check"><input id="reg-agree" type="checkbox" required> I understand this is simulated trading with no real funds or withdrawals.</label>
             <p class="auth-error" id="register-error" role="alert"></p>
@@ -117,7 +134,7 @@ body>div:has(#chart-wrapper){min-height:320px}
     </div>
   </div>
 
-  <div id="save-error" hidden role="alert"><span></span> <button onclick="location.reload()">Reload saved account</button></div>
+  <div id="save-error" hidden role="alert"><span></span> <button hidden id="retry-save">Retry save</button> <button data-action="location.reload">Reload saved account</button></div>
   <!-- 1. MT5 Top Navigation Bar -->
   <header class="h-9 bg-[#181f2a] border-b mt-border flex items-center justify-between px-3 text-xs">
     <div class="flex items-center space-x-4">
@@ -135,15 +152,15 @@ body>div:has(#chart-wrapper){min-height:320px}
 
     <!-- Quick Action / Bot Automation Toggle -->
     <div class="flex items-center space-x-2">
-      <button onclick="logout()" class="px-2.5 py-1 rounded bg-gray-700 text-white">Sign out</button>
+      <button data-action="logout" class="px-2.5 py-1 rounded bg-gray-700 text-white">Sign out</button>
       <div class="flex items-center space-x-1.5 px-2 py-0.5 rounded bg-[#12161c] border mt-border text-[11px]">
         <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-        <span class="text-gray-300">Ping: <span class="text-emerald-400 font-mono">1.2 ms</span></span>
+        <span class="text-gray-300"><span role="status" id="sync">Saved</span></span>
       </div>
       <button id="btn-toggle-algo" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-medium flex items-center gap-1 shadow">
-        <span id="algo-icon">▶</span> <span id="algo-text">Auto Trading (Algo)</span>
+        <span id="algo-icon">▶</span> <span id="algo-text">Start simulated market</span>
       </button>
-      <button onclick="openOrderModal()" class="px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white font-medium shadow">
+      <button data-action="openOrderModal" class="px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white font-medium shadow">
         + New Order (F9)
       </button>
     </div>
@@ -157,24 +174,24 @@ body>div:has(#chart-wrapper){min-height:320px}
         <span class="text-blue-400">⚡</span> <span id="active-symbol-badge">BTCUSD</span>
       </span>
       <div class="flex bg-[#12161c] rounded p-0.5 border mt-border">
-        <button onclick="setTimeframe('1s')" class="tf-btn px-2 py-0.5 rounded text-[11px] font-medium text-blue-400 bg-[#181f2a]">1s</button>
-        <button onclick="setTimeframe('5s')" class="tf-btn px-2 py-0.5 rounded text-[11px] font-medium text-gray-400 hover:text-white">5s</button>
-        <button onclick="setTimeframe('15s')" class="tf-btn px-2 py-0.5 rounded text-[11px] font-medium text-gray-400 hover:text-white">15s</button>
-        <button onclick="setTimeframe('1m')" class="tf-btn px-2 py-0.5 rounded text-[11px] font-medium text-gray-400 hover:text-white">1m</button>
+        <button data-action="setTimeframe-1s" class="tf-btn px-2 py-0.5 rounded text-[11px] font-medium text-blue-400 bg-[#181f2a]">1s</button>
+        <button data-action="setTimeframe-5s" class="tf-btn px-2 py-0.5 rounded text-[11px] font-medium text-gray-400 hover:text-white">5s</button>
+        <button data-action="setTimeframe-15s" class="tf-btn px-2 py-0.5 rounded text-[11px] font-medium text-gray-400 hover:text-white">15s</button>
+        <button data-action="setTimeframe-1m" class="tf-btn px-2 py-0.5 rounded text-[11px] font-medium text-gray-400 hover:text-white">1m</button>
       </div>
 
       <div class="h-4 w-px bg-gray-700 mx-2"></div>
 
       <!-- Chart Types -->
       <div class="flex space-x-1 text-gray-400">
-        <button onclick="setChartType('candle')" id="ct-candle" class="px-2 py-0.5 rounded bg-[#181f2a] text-blue-400 border mt-border">🕯️ Candles</button>
-        <button onclick="setChartType('line')" id="ct-line" class="px-2 py-0.5 rounded hover:text-white border border-transparent">📈 Line</button>
+        <button data-action="setChartType-candle" id="ct-candle" class="px-2 py-0.5 rounded bg-[#181f2a] text-blue-400 border mt-border">🕯️ Candles</button>
+        <button data-action="setChartType-line" id="ct-line" class="px-2 py-0.5 rounded hover:text-white border border-transparent">📈 Line</button>
       </div>
 
       <div class="h-4 w-px bg-gray-700 mx-2"></div>
 
       <!-- Indicators -->
-      <button onclick="toggleIndicator('ma')" id="btn-ma" class="px-2 py-0.5 rounded bg-blue-900/30 text-blue-300 border border-blue-500/40 text-[11px]">
+      <button data-action="toggleIndicator-ma" id="btn-ma" class="px-2 py-0.5 rounded bg-blue-900/30 text-blue-300 border border-blue-500/40 text-[11px]">
         MA (20)
       </button>
     </div>
@@ -232,19 +249,19 @@ body>div:has(#chart-wrapper){min-height:320px}
       <!-- One-Click Trading Floating Panel (Top-Left of chart) -->
       <div class="absolute top-3 left-3 z-20 flex items-center rounded-lg bg-[#181f2a]/95 border mt-border p-1.5 shadow-2xl backdrop-blur">
         <!-- Sell Box -->
-        <button onclick="quickTrade('SELL')" class="btn-sell text-white px-3 py-1.5 rounded-l text-left min-w-[78px] transition active:scale-95 shadow">
+        <button data-action="quickTrade-SELL" class="btn-sell text-white px-3 py-1.5 rounded-l text-left min-w-[78px] transition active:scale-95 shadow">
           <span class="block text-[10px] uppercase font-bold text-red-200">SELL</span>
           <span id="oct-bid-price" class="font-mono text-xs font-black block">68418</span>
         </button>
 
         <!-- Volume Stepper -->
         <div class="px-2 bg-[#12161c] border-y mt-border flex flex-col items-center justify-center py-1">
-          <input id="oct-lot" type="number" step="0.1" min="0.1" max="1000" value="1.00" class="w-14 bg-transparent text-center font-mono text-xs text-white font-bold focus:outline-none">
+          <input id="oct-lot" aria-label="Quick trade lots" type="number" step="0.1" min="0.1" max="1000" value="1.00" class="w-14 bg-transparent text-center font-mono text-xs text-white font-bold focus:outline-none">
           <span class="text-[9px] text-gray-400 uppercase font-semibold">Lots</span>
         </div>
 
         <!-- Buy Box -->
-        <button onclick="quickTrade('BUY')" class="btn-buy text-white px-3 py-1.5 rounded-r text-right min-w-[78px] transition active:scale-95 shadow">
+        <button data-action="quickTrade-BUY" class="btn-buy text-white px-3 py-1.5 rounded-r text-right min-w-[78px] transition active:scale-95 shadow">
           <span class="block text-[10px] uppercase font-bold text-green-200">BUY</span>
           <span id="oct-ask-price" class="font-mono text-xs font-black block">68422</span>
         </button>
@@ -252,7 +269,7 @@ body>div:has(#chart-wrapper){min-height:320px}
 
       <!-- Main HTML5 Canvas Chart -->
       <div class="flex-1 relative w-full h-full" id="chart-wrapper">
-        <canvas id="chart-canvas" class="w-full h-full block"></canvas>
+        <canvas id="chart-canvas" aria-label="Simulated BTCUSD prices" class="w-full h-full block"></canvas>
       </div>
     </div>
 
@@ -288,10 +305,10 @@ body>div:has(#chart-wrapper){min-height:320px}
 
       <!-- DOM Bottom Quick Actions -->
       <div class="p-2 border-t mt-border bg-[#181f2a] grid grid-cols-2 gap-1.5">
-        <button onclick="quickLimitFromDOM('BUY')" class="py-1 rounded bg-emerald-700/80 hover:bg-emerald-600 text-white font-semibold text-[11px]">
+        <button data-action="quickLimitFromDOM-BUY" class="py-1 rounded bg-emerald-700/80 hover:bg-emerald-600 text-white font-semibold text-[11px]">
           Buy Limit
         </button>
-        <button onclick="quickLimitFromDOM('SELL')" class="py-1 rounded bg-red-700/80 hover:bg-red-600 text-white font-semibold text-[11px]">
+        <button data-action="quickLimitFromDOM-SELL" class="py-1 rounded bg-red-700/80 hover:bg-red-600 text-white font-semibold text-[11px]">
           Sell Limit
         </button>
       </div>
@@ -302,16 +319,16 @@ body>div:has(#chart-wrapper){min-height:320px}
   <div class="h-52 border-t mt-border bg-[#181f2a] flex flex-col flex-shrink-0">
     <!-- Tabs Header -->
     <div class="h-7 bg-[#151b24] border-b mt-border flex items-center px-2 space-x-1">
-      <button onclick="setBottomTab('trade')" id="tab-btn-trade" class="tab-active px-3 py-1 font-medium text-[11px]">
+      <button data-action="setBottomTab-trade" id="tab-btn-trade" class="tab-active px-3 py-1 font-medium text-[11px]">
         Trade (<span id="open-positions-count">0</span>)
       </button>
-      <button onclick="setBottomTab('orders')" id="tab-btn-orders" class="px-3 py-1 font-medium text-[11px] text-gray-400 hover:text-white">
+      <button data-action="setBottomTab-orders" id="tab-btn-orders" class="px-3 py-1 font-medium text-[11px] text-gray-400 hover:text-white">
         Pending Orders (<span id="pending-orders-count">0</span>)
       </button>
-      <button onclick="setBottomTab('history')" id="tab-btn-history" class="px-3 py-1 font-medium text-[11px] text-gray-400 hover:text-white">
+      <button data-action="setBottomTab-history" id="tab-btn-history" class="px-3 py-1 font-medium text-[11px] text-gray-400 hover:text-white">
         History (<span id="history-trades-count">0</span>)
       </button>
-      <button onclick="setBottomTab('journal')" id="tab-btn-journal" class="px-3 py-1 font-medium text-[11px] text-gray-400 hover:text-white">
+      <button data-action="setBottomTab-journal" id="tab-btn-journal" class="px-3 py-1 font-medium text-[11px] text-gray-400 hover:text-white">
         Journal / LOB Events
       </button>
     </div>
@@ -403,51 +420,51 @@ body>div:has(#chart-wrapper){min-height:320px}
   </footer>
 
   <!-- 6. New Order Dialog (MetaTrader F9 Style Modal) -->
-  <div id="order-modal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4">
+  <div id="order-modal" role="dialog" aria-modal="true" aria-label="New demo order" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4">
     <div class="bg-[#181f2a] border mt-border rounded-xl w-96 shadow-2xl p-4 space-y-4">
       <div class="flex justify-between items-center border-b mt-border pb-2">
         <h3 class="font-bold text-white text-sm flex items-center gap-1.5">
           <span>⚡</span> New Order - <span id="modal-sym">BTCUSD</span>
         </h3>
-        <button aria-label="Close order" onclick="closeOrderModal()" class="text-gray-400 hover:text-white font-bold">✕</button>
+        <button aria-label="Close order" data-action="closeOrderModal" class="text-gray-400 hover:text-white font-bold">✕</button>
       </div>
 
       <div class="space-y-3">
         <div>
-          <label class="block text-gray-400 text-[11px] mb-1">Execution Type</label>
-          <select id="modal-type" onchange="toggleModalFields()" class="w-full bg-[#12161c] border mt-border rounded p-1.5 text-white focus:outline-none">
+          <label for="modal-type" class="block text-gray-400 text-[11px] mb-1">Execution Type</label>
+          <select id="modal-type" data-action="toggleModalFields" class="w-full bg-[#12161c] border mt-border rounded p-1.5 text-white focus:outline-none">
             <option value="MARKET">Market Execution</option>
             <option value="LIMIT">Pending Limit Order</option>
           </select>
         </div>
 
         <div>
-          <label class="block text-gray-400 text-[11px] mb-1">Volume (Lots)</label>
+          <label for="modal-volume" class="block text-gray-400 text-[11px] mb-1">Volume (Lots)</label>
           <input id="modal-volume" type="number" step="0.1" min="0.1" max="1000" value="1.00" class="w-full bg-[#12161c] border mt-border rounded p-1.5 text-white font-mono focus:outline-none">
         </div>
 
         <div id="modal-price-group" class="hidden">
-          <label class="block text-gray-400 text-[11px] mb-1">Limit Price (Ticks)</label>
+          <label for="modal-price" class="block text-gray-400 text-[11px] mb-1">Limit Price (Ticks)</label>
           <input id="modal-price" type="number" step="1" value="68420" class="w-full bg-[#12161c] border mt-border rounded p-1.5 text-white font-mono focus:outline-none">
         </div>
 
         <div class="grid grid-cols-2 gap-2">
           <div>
-            <label class="block text-gray-400 text-[11px] mb-1">Stop Loss (S/L)</label>
+            <label for="modal-sl" class="block text-gray-400 text-[11px] mb-1">Stop Loss (S/L)</label>
             <input id="modal-sl" type="number" step="1" placeholder="Optional" class="w-full bg-[#12161c] border mt-border rounded p-1.5 text-white font-mono focus:outline-none">
           </div>
           <div>
-            <label class="block text-gray-400 text-[11px] mb-1">Take Profit (T/P)</label>
+            <label for="modal-tp" class="block text-gray-400 text-[11px] mb-1">Take Profit (T/P)</label>
             <input id="modal-tp" type="number" step="1" placeholder="Optional" class="w-full bg-[#12161c] border mt-border rounded p-1.5 text-white font-mono focus:outline-none">
           </div>
         </div>
       </div>
 
       <div class="grid grid-cols-2 gap-2 pt-2 border-t mt-border">
-        <button onclick="submitModalOrder('SELL')" class="btn-sell py-2 rounded text-white font-bold tracking-wide">
+        <button data-action="submitModalOrder-SELL" class="btn-sell py-2 rounded text-white font-bold tracking-wide">
           SELL
         </button>
-        <button onclick="submitModalOrder('BUY')" class="btn-buy py-2 rounded text-white font-bold tracking-wide">
+        <button data-action="submitModalOrder-BUY" class="btn-buy py-2 rounded text-white font-bold tracking-wide">
           BUY
         </button>
       </div>
@@ -600,11 +617,14 @@ body>div:has(#chart-wrapper){min-height:320px}
 
     let activeUser = null;
     let lastSavedState = '';
+    let restoring = true;
     let saving = null;
     let locked = false;
     const terminal = Array.from(document.body.children).filter(el => !['auth-screen','save-error'].includes(el.id));
     terminal.forEach(el => el.inert = true);
-    function fail(message) {
+    function fail(message, retry=false) {
+      document.getElementById('retry-save').hidden = !retry;
+      document.getElementById('sync').textContent = 'Paused';
       locked = true;
       clearInterval(autoTradeInterval);
       terminal.forEach(el => el.inert = true);
@@ -633,16 +653,33 @@ body>div:has(#chart-wrapper){min-height:320px}
       document.getElementById('auth-register-tab').classList.toggle('active', tab === 'register');
     }
 
-    async function api(path, payload) {
+    function transient(error) {
+      return [429,502,503,504].includes(error.status) || (!error.status &&
+        (error instanceof TypeError || error.name === 'TimeoutError'));
+    }
+    async function api(path,payload) {
+      for (let attempt=0;;attempt++) {
+        try { return await request(path,payload); }
+        catch (error) {
+          if (!['/api/session','/api/state'].includes(path) || !transient(error) || attempt>=2) throw error;
+          await new Promise(resolve => setTimeout(resolve,300*2**attempt+Math.random()*100));
+        }
+      }
+    }
+    async function request(path,payload) {
+      const body = payload === undefined ? undefined : JSON.stringify(payload);
       const response = await fetch(path, {
         method: payload === undefined ? 'GET' : 'POST',
         headers: payload === undefined ? {} : { 'Content-Type': 'application/json' },
-        body: payload === undefined ? undefined : JSON.stringify(payload),
-        credentials: 'same-origin', signal: AbortSignal.timeout(10000), keepalive: path === '/api/state'
+        body,
+        credentials: 'same-origin', signal: AbortSignal.timeout(10000), keepalive: path === '/api/state' && new Blob([body]).size < 60000
       });
-      const result = await response.json();
-      if (!response.ok) throw Object.assign(new Error(result.error || 'Request failed'), {status:response.status});
-      return result;
+      if (!response.ok) {
+        const message = response.headers.get('Content-Type')?.includes('application/json')
+          ? (await response.json()).error : 'Service unavailable';
+        throw Object.assign(new Error(message || 'Request failed'), {status:response.status});
+      }
+      return response.json();
     }
 
     function accountSnapshot() {
@@ -656,15 +693,39 @@ body>div:has(#chart-wrapper){min-height:320px}
 
     function scheduleSave() {
       if (!activeUser || locked || saving || accountSnapshot() === lastSavedState) return;
-      saving = flush().catch(error => fail('Changes may be unsaved. ' + error.message))
+      document.getElementById('sync').textContent = 'Saving…';
+      saving = flush().then(() => document.getElementById('sync').textContent = 'Saved')
+        .catch(error => fail('Unsaved changes. ' + error.message, transient(error)))
         .finally(() => { saving = null; scheduleSave(); });
     }
+    const retrySave = document.getElementById('retry-save');
+    retrySave.addEventListener('click', async () => {
+      retrySave.disabled = true;
+      locked = false;
+      scheduleSave();
+      await saving;
+      retrySave.disabled = false;
+      if (locked) return;
+      document.getElementById('save-error').hidden = true;
+      terminal.forEach(el => el.inert = false);
+      if (autoTradeInterval) autoTradeInterval = setInterval(stepAlgoEngine,250);
+    });
+    window.addEventListener('online', () => { if (locked && !retrySave.hidden) retrySave.click(); });
+    window.addEventListener('beforeunload', event => {
+      if (activeUser && accountSnapshot() !== lastSavedState) {
+        event.preventDefault();
+        event.returnValue = true;
+      }
+    });
+    let outstanding = null;
     async function flush() {
       while (!locked && accountSnapshot() !== lastSavedState) {
-        const snapshot = accountSnapshot();
+        const snapshot = outstanding ?? accountSnapshot();
+        outstanding = snapshot;
         const result = await api('/api/state',{state:JSON.parse(snapshot),owner:activeUser.id,revision:activeUser.revision});
         activeUser.revision = result.revision;
         lastSavedState = snapshot;
+        outstanding = null;
       }
     }
 
@@ -680,15 +741,17 @@ body>div:has(#chart-wrapper){min-height:320px}
       account.pendingOrders ||= [];
       account.closedHistory ||= [];
       ticketCounter = state && Number.isInteger(state.ticketCounter) ? state.ticketCounter : 10001;
-      for (const order of account.pendingOrders) {
-        if (!order.id || !Number.isFinite(order.price)) continue;
-        const side = order.type.startsWith('BUY') ? 'BUY' : 'SELL';
-        engine.processOrder(order.id, side, 'LIMIT', Math.max(1, Math.round(order.volume * 10)), order.price);
+      lastSavedState = accountSnapshot();
+      const restored = account.pendingOrders;
+      account.pendingOrders = [];
+      for (const order of restored) {
+        placeOrder(order.type.split(' ')[0],'LIMIT',Math.round(order.volume*10),
+          order.price,order.sl ?? null,order.tp ?? null,order.ticket);
       }
+      restoring = false;
       document.getElementById('account-label').textContent = `${user.first_name} #${user.id} (Demo)`;
       document.getElementById('leverage-label').textContent = `1:${user.leverage}`;
       document.getElementById('auth-screen').classList.add('hidden');
-      lastSavedState = accountSnapshot();
       renderAll();
     }
 
@@ -865,8 +928,13 @@ body>div:has(#chart-wrapper){min-height:320px}
         return h - 30 - ((p - minP) / (maxP - minP)) * (h - 60);
       }
 
-      // Draw Candlesticks
-      visible.forEach((c, idx) => {
+      if (chartMode === 'line') {
+        ctx.strokeStyle = '#60a5fa';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        visible.forEach((c,i) => ctx.lineTo(i*(candleWidth+3)+20+candleWidth/2,getY(c.close)));
+        ctx.stroke();
+      } else visible.forEach((c, idx) => {
         const x = idx * (candleWidth + 3) + 20;
         const yOpen = getY(c.open);
         const yClose = getY(c.close);
@@ -948,35 +1016,51 @@ body>div:has(#chart-wrapper){min-height:320px}
       const lots = Number(document.getElementById('oct-lot').value);
       if (!Number.isInteger(lots*10) || lots<=0 || lots>1000) return alert('Enter 0.1 to 1000 lots in steps of 0.1.');
       const qty = Math.round(lots * 10);
-      const ticket = ticketCounter++;
-
-      const res = engine.processOrder(`mkt_${ticket}`, side, 'MARKET', qty);
-      if (res.trades.length > 0) {
-        const fillPrice = res.trades[0].price;
-        account.positions.push({
-          ticket,
-          time: new Date().toLocaleTimeString(),
-          sym: 'BTCUSD',
-          type: side,
-          volume: lots,
-          qty,
-          openPrice: fillPrice,
-          sl: null,
-          tp: null
-        });
-        logJournal(`Order #${ticket} ${side} ${lots} lots filled at ${fillPrice.toFixed(2)}`);
-      }
-      renderAll();
+      placeOrder(side,'MARKET',qty);
     }
 
     function quickLimitFromDOM(side) {
-      const price = side === 'BUY' ? (engine.getBestBid() || 68418) - 1 : (engine.getBestAsk() || 68422) + 1;
-      const lots = 1.0;
-      const qty = 10;
-      const ticket = ticketCounter++;
-      engine.processOrder(`lmt_${ticket}`, side, 'LIMIT', qty, price);
-      account.pendingOrders.push({ ticket, id: `lmt_${ticket}`, type: `${side} LIMIT`, volume: lots, price });
-      logJournal(`Pending Order #${ticket} ${side} LIMIT ${lots} lots @ ${price}`);
+      const price = side === 'BUY' ? Math.max(1,(engine.getBestBid() || 68418)-1) : (engine.getBestAsk() || 68422)+1;
+      placeOrder(side,'LIMIT',10,price);
+    }
+
+    function recordFill(ticket,type,qty,openPrice,sl,tp) {
+      account.positions.push({ticket,type,qty,volume:qty/10,openPrice,sl,tp,
+        time:new Date().toLocaleTimeString(),sym:'BTCUSD'});
+      logJournal('Filled #' + ticket + ' ' + type + ' ' + qty/10 + ' lots @ ' + openPrice.toFixed(2));
+    }
+
+    function settle(trades) {
+      for (const trade of trades) {
+        updateCandleWithTrade(trade.price,trade.qty);
+        const index = account.pendingOrders.findIndex(o => o.id === trade.makerId);
+        if (index < 0) continue;
+        const pending = account.pendingOrders[index];
+        const remaining = Math.round(pending.volume*10) - trade.qty;
+        if (remaining) pending.volume = remaining/10;
+        else account.pendingOrders.splice(index,1);
+        recordFill(remaining ? ticketCounter++ : pending.ticket, pending.type.split(' ')[0],
+          trade.qty, trade.price, pending.sl ?? null, pending.tp ?? null);
+      }
+    }
+
+    function placeOrder(side,type,qty,price=null,sl=null,tp=null,ticket=ticketCounter++) {
+      const id = (type === 'LIMIT' ? 'lmt_' : 'mkt_') + ticket;
+      const {order,trades} = engine.processOrder(id,side,type,qty,price);
+      settle(trades);
+      const resting = type === 'LIMIT' && order.remainingQty > 0;
+      if (order.filledQty) {
+        const average = trades.reduce((sum,t) => sum+t.qty*t.price,0)/order.filledQty;
+        recordFill(resting ? ticketCounter++ : ticket,side,order.filledQty,average,sl,tp);
+      }
+      if (resting) {
+        account.pendingOrders.push({ticket,id,type:side+' LIMIT',volume:order.remainingQty/10,price,sl,tp});
+        logJournal('Pending #' + ticket + ' ' + side + ' @ ' + price);
+      } else {
+        engine.orders.delete(id);
+        if (order.remainingQty) logJournal('Insufficient depth. Cancelled ' + order.remainingQty/10 + ' unfilled lots.');
+      }
+      checkSLTP(engine.lastPrice);
       renderAll();
     }
 
@@ -986,9 +1070,9 @@ body>div:has(#chart-wrapper){min-height:320px}
       const pos = account.positions[idx];
       const cur = engine.lastPrice;
       const diff = pos.type === 'BUY' ? (cur - pos.openPrice) : (pos.openPrice - cur);
-      const profit = diff * pos.volume * 100;
+      const profit = Math.round(diff * pos.qty * 1000)/100;
 
-      account.balance += profit;
+      account.balance = Math.round((account.balance+profit)*100)/100;
       account.closedHistory.unshift({
         ticket: pos.ticket,
         closeTime: new Date().toLocaleTimeString(),
@@ -1106,7 +1190,7 @@ body>div:has(#chart-wrapper){min-height:320px}
             <td class="py-1 px-2 font-bold text-white">${cur.toFixed(2)}</td>
             <td class="py-1 px-2 text-right font-bold ${profit >= 0 ? 'text-emerald-400' : 'text-red-400'}">${profit >= 0 ? '+' : ''}$${profit.toFixed(2)}</td>
             <td class="py-1 px-2 text-center">
-              <button onclick="closePosition(${p.ticket})" class="px-1.5 py-0.5 rounded bg-red-600/30 hover:bg-red-600 text-red-200 text-[10px]">Close</button>
+              <button data-p="${p.ticket}" class="px-1.5 py-0.5 rounded bg-red-600/30 hover:bg-red-600 text-red-200 text-[10px]">Close</button>
             </td>
           </tr>
         `;
@@ -1121,7 +1205,7 @@ body>div:has(#chart-wrapper){min-height:320px}
           <td class="py-1 px-2 font-mono">${o.price.toFixed(2)}</td>
           <td class="py-1 px-2 text-yellow-400">Placed / Resting</td>
           <td class="py-1 px-2 text-center">
-            <button onclick="cancelPending(${o.ticket})" class="px-1.5 py-0.5 rounded bg-red-600/30 hover:bg-red-600 text-red-200 text-[10px]">Cancel</button>
+            <button data-o="${o.ticket}" class="px-1.5 py-0.5 rounded bg-red-600/30 hover:bg-red-600 text-red-200 text-[10px]">Cancel</button>
           </td>
         </tr>
       `).join('') || '<tr><td colspan="6" class="text-center py-4 text-gray-500 italic">No pending limit orders</td></tr>';
@@ -1160,7 +1244,7 @@ body>div:has(#chart-wrapper){min-height:320px}
       document.getElementById('info-volume').textContent = `${engine.totalVolume.toLocaleString()} lots`;
 
       drawChart();
-      scheduleSave();
+      if (!restoring) scheduleSave();
     }
 
     // =========================================================================
@@ -1177,16 +1261,16 @@ body>div:has(#chart-wrapper){min-height:320px}
         const price = Math.max(1, mid + offset);
         const qty = Math.floor(Math.random() * 20 + 5);
         const res = engine.processOrder(`algo_${Date.now()}`, side, 'LIMIT', qty, price);
-        res.trades.forEach(t => updateCandleWithTrade(t.price, t.qty));
+        settle(res.trades);
       } else if (p < 0.85) {
         // Market aggressor
         const side = Math.random() < 0.5 ? 'BUY' : 'SELL';
         const qty = Math.floor(Math.random() * 15 + 5);
         const res = engine.processOrder(`algo_mkt_${Date.now()}`, side, 'MARKET', qty);
-        res.trades.forEach(t => updateCandleWithTrade(t.price, t.qty));
+        settle(res.trades);
       } else {
         // Random cancellation
-        const activeOrders = Array.from(engine.orders.values()).filter(o => o.remainingQty > 0);
+        const activeOrders = Array.from(engine.orders.values()).filter(o => !o.id.startsWith("lmt_") && o.remainingQty > 0);
         if (activeOrders.length > 0) {
           const target = activeOrders[Math.floor(Math.random() * activeOrders.length)];
           engine.cancelOrder(target.id);
@@ -1205,12 +1289,12 @@ body>div:has(#chart-wrapper){min-height:320px}
         clearInterval(autoTradeInterval);
         autoTradeInterval = null;
         document.getElementById('algo-icon').textContent = '▶';
-        document.getElementById('algo-text').textContent = 'Auto Trading (Algo)';
+        document.getElementById('algo-text').textContent = 'Start simulated market';
         document.getElementById('btn-toggle-algo').className = 'px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-medium flex items-center gap-1 shadow';
       } else {
         autoTradeInterval = setInterval(stepAlgoEngine, 250);
         document.getElementById('algo-icon').textContent = '⏸';
-        document.getElementById('algo-text').textContent = 'Pause Algo Trading';
+        document.getElementById('algo-text').textContent = 'Pause simulated market';
         document.getElementById('btn-toggle-algo').className = 'px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-white font-medium flex items-center gap-1 shadow';
       }
     });
@@ -1230,10 +1314,13 @@ body>div:has(#chart-wrapper){min-height:320px}
     function logJournal(msg) {
       const el = document.getElementById('journal-logs');
       const time = new Date().toLocaleTimeString();
-      el.innerHTML = `<div><span class="text-gray-500">[${time}]</span> ${msg}</div>` + el.innerHTML;
+      const entry = document.createElement('div');
+      entry.textContent = '[' + time + '] ' + msg;
+      el.prepend(entry);
+      if (el.childElementCount > 150) el.lastElementChild.remove();
     }
 
-    function setTimeframe(tf) {
+    function setTimeframe(tf, event) {
       const map = { '1s': 1, '5s': 5, '15s': 15, '1m': 60 };
       timeframeSeconds = map[tf] || 1;
       document.querySelectorAll('.tf-btn').forEach(b => {
@@ -1261,12 +1348,27 @@ body>div:has(#chart-wrapper){min-height:320px}
       drawChart();
     }
 
+    const modal = document.getElementById('order-modal');
+    let openerElement;
+    modal.addEventListener('keydown', e => {
+      if (e.key !== 'Tab') return;
+      const fields = Array.from(modal.querySelectorAll('button,input,select')).filter(x => x.offsetWidth);
+      if (e.target === fields.at(e.shiftKey ? 0 : -1)) {
+        e.preventDefault();
+        fields.at(e.shiftKey ? -1 : 0).focus();
+      }
+    });
     function openOrderModal() {
+      if (!modal.classList.contains('hidden')) return;
+      openerElement = document.activeElement;
       document.getElementById('order-modal').classList.remove('hidden');
+      document.getElementById('modal-type').focus();
       document.getElementById('modal-price').value = engine.lastPrice.toFixed(0);
     }
     function closeOrderModal() {
-      document.getElementById('order-modal').classList.add('hidden');
+      if (modal.classList.contains('hidden')) return;
+      modal.classList.add('hidden');
+      openerElement.focus();
     }
     function toggleModalFields() {
       const type = document.getElementById('modal-type').value;
@@ -1282,26 +1384,45 @@ body>div:has(#chart-wrapper){min-height:320px}
       const sl = parseFloat(document.getElementById('modal-sl').value) || null;
       const tp = parseFloat(document.getElementById('modal-tp').value) || null;
       if ([price,sl,tp].some(v => v !== null && (!Number.isInteger(v) || v<=0 || v>=1e12))) return alert('Check order prices.');
-      const ticket = ticketCounter++;
-
-      if (type === 'MARKET') {
-        const res = engine.processOrder(`mkt_${ticket}`, side, 'MARKET', qty);
-        if (res.trades.length > 0) {
-          const fill = res.trades[0].price;
-          account.positions.push({ ticket, time: new Date().toLocaleTimeString(), sym: 'BTCUSD', type: side, volume: lots, qty, openPrice: fill, sl, tp });
-          logJournal(`[F9 ORDER] #${ticket} ${side} ${lots} lots filled @ ${fill.toFixed(2)}`);
-        }
-      } else {
-        engine.processOrder(`lmt_${ticket}`, side, 'LIMIT', qty, price);
-        account.pendingOrders.push({ ticket, id: `lmt_${ticket}`, type: `${side} LIMIT`, volume: lots, price });
-        logJournal(`[F9 ORDER] #${ticket} Pending ${side} LIMIT ${lots} lots @ ${price}`);
-      }
+      placeOrder(side,type,qty,price,sl,tp);
       closeOrderModal();
       renderAll();
     }
 
     window.addEventListener('pagehide', () => clearInterval(autoTradeInterval));
     window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+    document.querySelector('[data-action="showAuthTab-login"]').addEventListener('click', event => showAuthTab('login'));
+    document.querySelector('[data-action="showAuthTab-register"]').addEventListener('click', event => showAuthTab('register'));
+    document.querySelector('[data-action="submitLogin"]').addEventListener('submit', event => submitLogin(event));
+    document.querySelector('[data-action="submitRegister"]').addEventListener('submit', event => submitRegister(event));
+    document.querySelector('[data-action="location.reload"]').addEventListener('click', event => location.reload());
+    document.querySelector('[data-action="logout"]').addEventListener('click', event => logout());
+    document.querySelector('[data-action="openOrderModal"]').addEventListener('click', event => openOrderModal());
+    document.querySelector('[data-action="setTimeframe-1s"]').addEventListener('click', event => setTimeframe('1s',event));
+    document.querySelector('[data-action="setTimeframe-5s"]').addEventListener('click', event => setTimeframe('5s',event));
+    document.querySelector('[data-action="setTimeframe-15s"]').addEventListener('click', event => setTimeframe('15s',event));
+    document.querySelector('[data-action="setTimeframe-1m"]').addEventListener('click', event => setTimeframe('1m',event));
+    document.querySelector('[data-action="setChartType-candle"]').addEventListener('click', event => setChartType('candle'));
+    document.querySelector('[data-action="setChartType-line"]').addEventListener('click', event => setChartType('line'));
+    document.querySelector('[data-action="toggleIndicator-ma"]').addEventListener('click', event => toggleIndicator('ma'));
+    document.querySelector('[data-action="quickTrade-SELL"]').addEventListener('click', event => quickTrade('SELL'));
+    document.querySelector('[data-action="quickTrade-BUY"]').addEventListener('click', event => quickTrade('BUY'));
+    document.querySelector('[data-action="quickLimitFromDOM-BUY"]').addEventListener('click', event => quickLimitFromDOM('BUY'));
+    document.querySelector('[data-action="quickLimitFromDOM-SELL"]').addEventListener('click', event => quickLimitFromDOM('SELL'));
+    document.querySelector('[data-action="setBottomTab-trade"]').addEventListener('click', event => setBottomTab('trade'));
+    document.querySelector('[data-action="setBottomTab-orders"]').addEventListener('click', event => setBottomTab('orders'));
+    document.querySelector('[data-action="setBottomTab-history"]').addEventListener('click', event => setBottomTab('history'));
+    document.querySelector('[data-action="setBottomTab-journal"]').addEventListener('click', event => setBottomTab('journal'));
+    document.querySelector('[data-action="closeOrderModal"]').addEventListener('click', event => closeOrderModal());
+    document.querySelector('[data-action="toggleModalFields"]').addEventListener('change', event => toggleModalFields());
+    document.querySelector('[data-action="submitModalOrder-SELL"]').addEventListener('click', event => submitModalOrder('SELL'));
+    document.querySelector('[data-action="submitModalOrder-BUY"]').addEventListener('click', event => submitModalOrder('BUY'));
+    document.getElementById('positions-table-body').addEventListener('click', e => {
+      if (e.target.dataset.p) closePosition(Number(e.target.dataset.p));
+    });
+    document.getElementById('orders-table-body').addEventListener('click', e => {
+      if (e.target.dataset.o) cancelPending(Number(e.target.dataset.o));
+    });
     // Startup initialization
     initSeedBook();
     resizeCanvas();
