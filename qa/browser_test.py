@@ -150,6 +150,17 @@ def run() -> None:
                 assert el("pending-orders-count").text=="0"
                 assert browser.execute_script("return account.positions[2].qty")==6
                 assert browser.execute_script("""
+                    const close = document.querySelector('#positions-table-body button');
+                    const history = document.querySelector('#history-table-body tr');
+                    close.focus();
+                    engine.lastPrice += 1;
+                    renderAll();
+                    const cells = close.closest("tr").cells;
+                    return document.activeElement === close && cells[7].textContent===engine.lastPrice.toFixed(2) &&
+                      cells[8].textContent==='$-29100.00' &&
+                      history.isConnected;
+                """), "A quote update lost keyboard focus or rebuilt unchanged history"
+                assert browser.execute_script("""
                     for (let i=1;i<=8;i++) engine.processOrder('deep'+i,'SELL','LIMIT',1,70000+i);
                     renderAll();
                     return document.getElementById('dom-asks').textContent.includes('68421.00');

@@ -1125,6 +1125,11 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
     // =========================================================================
     // 5. Render All MT5 Panels (DOM, Market Watch, Positions, Margin Bar)
     // =========================================================================
+    // Position fields are immutable after opening. Only mark price and P&L move on ticks.
+    let positionRows = [];
+    let pendingKey = null;
+    let historyHead;
+    let historyCount = -1;
     function renderAll() {
       const bb = engine.getBestBid();
       const ba = engine.getBestAsk();
@@ -1185,12 +1190,26 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       // 4. Open Positions & Dynamic PnL calculation
       let totalFloatingPnL = 0;
       let usedMargin = 0;
-      document.getElementById('positions-table-body').innerHTML = account.positions.map(p => {
+      const positionsBody = document.getElementById('positions-table-body');
+      const changed = !positionsBody.rows.length || positionRows.length !== account.positions.length ||
+        positionRows.some((position,i) => position !== account.positions[i]);
+      const fragments = account.positions.map((p,i) => {
         const cur = engine.lastPrice;
         const diff = p.type === 'BUY' ? (cur - p.openPrice) : (p.openPrice - cur);
         const profit = Math.round(diff * p.qty * 1000)/100;
         totalFloatingPnL += profit;
         usedMargin += p.volume * 10000 / activeUser.leverage;
+        if (!changed) {
+          const cells = positionsBody.rows[i].cells;
+          const mark = cur.toFixed(2);
+          if (cells[7].textContent !== mark) {
+            cells[7].textContent = mark;
+            cells[8].textContent = (profit >= 0 ? '+$' : '$') + profit.toFixed(2);
+            cells[8].classList.toggle('text-emerald-400',profit >= 0);
+            cells[8].classList.toggle('text-red-400',profit < 0);
+          }
+          return '';
+        }
 
         return `
           <tr class="hover:bg-[#1f2837]">
@@ -1208,34 +1227,46 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
             </td>
           </tr>
         `;
-      }).join('') || '<tr><td colspan="10" class="text-center py-4 text-gray-500 italic">No open market positions</td></tr>';
+      });
+      if (changed) {
+        positionRows = account.positions.slice();
+        positionsBody.innerHTML = fragments.join('') || '<tr><td colspan="10" class="text-center py-4 text-gray-500 italic">No open market positions</td></tr>';
+      }
 
-      // 5. Pending Orders Table
-      document.getElementById('orders-table-body').innerHTML = account.pendingOrders.map(o => `
-        <tr class="hover:bg-[#1f2837]">
-          <td class="py-1 px-2 font-mono">#${o.ticket}</td>
-          <td class="py-1 px-2 font-bold text-blue-400">${o.type}</td>
-          <td class="py-1 px-2">${o.volume.toFixed(2)}</td>
-          <td class="py-1 px-2 font-mono">${o.price.toFixed(2)}</td>
-          <td class="py-1 px-2 text-yellow-400">Placed / Resting</td>
-          <td class="py-1 px-2 text-center">
-            <button data-o="${o.ticket}" class="px-1.5 py-0.5 rounded bg-red-600/30 hover:bg-red-600 text-red-200 text-[10px]">Cancel</button>
-          </td>
-        </tr>
-      `).join('') || '<tr><td colspan="6" class="text-center py-4 text-gray-500 italic">No pending limit orders</td></tr>';
+      // 5. Partial fills change volume even when the order count stays the same.
+      const nextKey = JSON.stringify(account.pendingOrders);
+      if (pendingKey !== nextKey) {
+        pendingKey = nextKey;
+        document.getElementById('orders-table-body').innerHTML = account.pendingOrders.map(o => `
+          <tr class="hover:bg-[#1f2837]">
+            <td class="py-1 px-2 font-mono">#${o.ticket}</td>
+            <td class="py-1 px-2 font-bold text-blue-400">${o.type}</td>
+            <td class="py-1 px-2">${o.volume.toFixed(2)}</td>
+            <td class="py-1 px-2 font-mono">${o.price.toFixed(2)}</td>
+            <td class="py-1 px-2 text-yellow-400">Placed / Resting</td>
+            <td class="py-1 px-2 text-center">
+              <button data-o="${o.ticket}" class="px-1.5 py-0.5 rounded bg-red-600/30 hover:bg-red-600 text-red-200 text-[10px]">Cancel</button>
+            </td>
+          </tr>
+        `).join('') || '<tr><td colspan="6" class="text-center py-4 text-gray-500 italic">No pending limit orders</td></tr>';
+      }
 
-      // 6. History Table
-      document.getElementById('history-table-body').innerHTML = account.closedHistory.map(h => `
-        <tr class="hover:bg-[#1f2837]">
-          <td class="py-1 px-2 font-mono">#${h.ticket}</td>
-          <td class="py-1 px-2 text-gray-400">${h.closeTime}</td>
-          <td class="py-1 px-2 font-bold ${h.type === 'BUY' ? 'text-emerald-400' : 'text-red-400'}">${h.type}</td>
-          <td class="py-1 px-2">${h.volume.toFixed(2)}</td>
-          <td class="py-1 px-2">${h.openPrice.toFixed(2)}</td>
-          <td class="py-1 px-2">${h.closePrice.toFixed(2)}</td>
-          <td class="py-1 px-2 text-right font-bold ${h.profit >= 0 ? 'text-emerald-400' : 'text-red-400'}">${h.profit >= 0 ? '+' : ''}$${h.profit.toFixed(2)}</td>
-        </tr>
-      `).join('') || '<tr><td colspan="7" class="text-center py-4 text-gray-500 italic">No closed trades</td></tr>';
+      // 6. Closed trades are immutable and prepended to history.
+      if (historyCount !== account.closedHistory.length || historyHead !== account.closedHistory[0]) {
+        historyHead = account.closedHistory[0];
+        historyCount = account.closedHistory.length;
+        document.getElementById('history-table-body').innerHTML = account.closedHistory.map(h => `
+          <tr class="hover:bg-[#1f2837]">
+            <td class="py-1 px-2 font-mono">#${h.ticket}</td>
+            <td class="py-1 px-2 text-gray-400">${h.closeTime}</td>
+            <td class="py-1 px-2 font-bold ${h.type === 'BUY' ? 'text-emerald-400' : 'text-red-400'}">${h.type}</td>
+            <td class="py-1 px-2">${h.volume.toFixed(2)}</td>
+            <td class="py-1 px-2">${h.openPrice.toFixed(2)}</td>
+            <td class="py-1 px-2">${h.closePrice.toFixed(2)}</td>
+            <td class="py-1 px-2 text-right font-bold ${h.profit >= 0 ? 'text-emerald-400' : 'text-red-400'}">${h.profit >= 0 ? '+' : ''}$${h.profit.toFixed(2)}</td>
+          </tr>
+        `).join('') || '<tr><td colspan="7" class="text-center py-4 text-gray-500 italic">No closed trades</td></tr>';
+      }
 
       // 7. Margin Status Bar Updates
       account.equity = account.balance + totalFloatingPnL;
