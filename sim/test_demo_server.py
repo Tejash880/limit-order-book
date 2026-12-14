@@ -148,6 +148,15 @@ class DemoAccountTests(unittest.TestCase):
         finally:
             flag.unlink()
 
+    def test_missing_storage(self) -> None:
+        from unittest.mock import patch
+        missing = Path(self.temp.name)/"offline.db"
+        with patch.object(demo,"DB_PATH",missing):
+            for route in ("/health","/ready"):
+                self.assertEqual(self.request(self.client(),route),(503,{"ready":False}))
+            self.assertFalse(missing.exists())
+        self.assertEqual(self.request(self.client(),"/ready"),(200,{"ready":True}))
+
     def test_save_replay(self) -> None:
         client = self.client()
         owner = self.register(client, "retry@example.test")[1]["user"]["id"]

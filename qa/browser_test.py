@@ -1,8 +1,10 @@
 """Run from the repository root with Selenium and Chrome installed."""
+import os
 import sys
 import tempfile
 import threading
 from collections.abc import Callable
+from contextlib import ExitStack
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -18,11 +20,15 @@ from sim import demo_server as demo
 
 
 def run() -> None:
+    os.environ["SE_AVOID_STATS"]="true"
     with tempfile.TemporaryDirectory() as tmp:
         demo.DB_PATH = Path(tmp)/"qa.db"
         demo.init_db()
-        with ThreadingHTTPServer(("127.0.0.1",0),demo.Handler) as server:
-            threading.Thread(target=server.serve_forever,daemon=True).start()
+        with ThreadingHTTPServer(("127.0.0.1",0),demo.Handler) as server, ExitStack() as cleanup:
+            worker = threading.Thread(target=server.serve_forever)
+            worker.start()
+            cleanup.callback(worker.join)
+            cleanup.callback(server.shutdown)
             options=webdriver.ChromeOptions()
             options.add_argument("--headless=new")
             options.add_argument("--disable-background-networking")
@@ -55,6 +61,12 @@ def run() -> None:
                         browser.execute_cdp_cmd("Emulation.setDeviceMetricsOverride",{"width":width,"height":810,"deviceScaleFactor":1,"mobile":False})
                         layout()
                         assert el("chart-wrapper").size["width"] >= 275
+                        wait.until(lambda d: d.execute_script("""
+                            const probe = document.createElement("canvas").getContext("2d",{willReadFrequently:true});
+                            probe.drawImage(canvas,canvas.width-2,1,1,1,0,0,1,1);
+                            return canvas.width===canvas.parentElement.clientWidth &&
+                              probe.getImageData(0,0,1,1).data[3]===255
+                        """))
                         click("[data-action=openOrderModal]")
                         assert browser.switch_to.active_element == el("modal-type")
                         el("modal-type").send_keys(Keys.TAB)
@@ -63,13 +75,26 @@ def run() -> None:
                         assert not el("order-modal").is_displayed()
                         assert browser.switch_to.active_element.get_attribute("data-action")=="openOrderModal"
                     assert el("open-positions-count").text=="0"
+                    history = browser.execute_script("return series.get(timeframeSeconds)")
+                    original = browser.execute_script("return canvas.toDataURL()")
+                    click("#ct-line")
+                    assert browser.execute_script("return canvas.toDataURL()") != original
+                    click("#ct-candle")
+                    click("[data-action=setTimeframe-1m]")
+                    assert browser.execute_script("return series.get(timeframeSeconds).at(-1).close")==history[-1]["close"]
+                    assert browser.execute_script("return timeframeSeconds")==60
+                    click("[data-action=setTimeframe-1s]")
+                    assert browser.execute_script("return series.get(timeframeSeconds)") == history
+                    assert browser.execute_script("return chartMode") == "candle"
                     if name=="Alpha":
                         click("button[data-action^='quickTrade'][data-action*='BUY']")
                         wait.until(lambda d: el("open-positions-count").text=="1")
                         wait.until(lambda d: el("sync").text=="Saved")
                         browser.refresh()
                         wait.until(lambda d: el("open-positions-count").text=="1")
+                    old_screen = el("auth-screen")
                     click("button[data-action='logout']")
+                    wait.until(conditions.staleness_of(old_screen))
                     wait.until(lambda d: el("auth-screen").is_displayed())
                 wait.until(lambda d: el("auth-login-tab").is_enabled())
                 el("login-email").send_keys("Alpha@example.test")
@@ -101,6 +126,10 @@ def run() -> None:
                 click("[data-action=quickTrade-BUY]")
                 wait.until(lambda d: el("retry-save").is_displayed())
                 assert browser.execute_script("return window.calls")==3
+                assert el("oct-ask-price").text=="—"
+                assert el("bar-high").text=="69005.00"
+                assert browser.execute_script("return document.getElementById('info-volume').textContent")=="0.5 lots"
+                assert browser.execute_script("return document.querySelector('[data-action=quickTrade-BUY]').disabled")
                 browser.execute_script("window.fetch=window.realFetch")
                 el("retry-save").click()
                 wait.until(lambda d: el("sync").text=="Saved")
@@ -120,11 +149,19 @@ def run() -> None:
                 wait.until(lambda d: el("open-positions-count").text=="3")
                 assert el("pending-orders-count").text=="0"
                 assert browser.execute_script("return account.positions[2].qty")==6
+                assert browser.execute_script("""
+                    for (let i=1;i<=8;i++) engine.processOrder('deep'+i,'SELL','LIMIT',1,70000+i);
+                    renderAll();
+                    return document.getElementById('dom-asks').textContent.includes('68421.00');
+                """)
+                click("#btn-toggle-algo")
+                wait.until(lambda d: d.execute_script("return engine.seq>=22"))
+                click("#btn-toggle-algo")
+                assert browser.execute_script("return autoTradeInterval===null")
                 read_logs: Callable[[str], list[dict[str, object]]] = browser.get_log
                 logs = read_logs("browser")
                 assert not logs,logs
                 print("Chrome journeys passed, zero console entries")
-            server.shutdown()
 
 if __name__=="__main__":
     run()

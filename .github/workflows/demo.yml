@@ -10,12 +10,14 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
-      - run: python -m pip install ".[demo,dev]" build mypy ruff pip-audit
+      - run: python -m pip install ".[demo,dev]" build mypy ruff pip-audit types-setuptools
       - run: ruff check .
-      - run: mypy --strict --explicit-package-bases src sim tests bench qa
+      - run: mypy --strict --explicit-package-bases src sim tests bench qa setup.py
       - run: python -m pytest tests -W error --hypothesis-seed=42
       - run: python -m pytest sim -W error
       - run: python sim/check_terminal.py
       - run: python qa/browser_test.py
       - run: pip-audit --local
       - run: python -m build --wheel
+      - run: python -m pip install --force-reinstall --no-deps dist/*.whl
+      - run: python -I -c "from trader_demo.demo_server import TERMINAL, main; assert callable(main) and 'Institutional Trader' in TERMINAL"

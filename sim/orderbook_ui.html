@@ -199,8 +199,8 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
     <!-- Right toolbar metrics -->
     <div class="flex items-center space-x-4 text-[11px] font-mono">
       <span>Spread: <b id="bar-spread" class="text-yellow-400">0.00</b></span>
-      <span>24h High: <b id="bar-high" class="text-emerald-400">--</b></span>
-      <span>24h Low: <b id="bar-low" class="text-red-400">--</b></span>
+      <span>Session high: <b id="bar-high" class="text-emerald-400">--</b></span>
+      <span>Session low: <b id="bar-low" class="text-red-400">--</b></span>
     </div>
   </div>
 
@@ -238,7 +238,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
           <span>Executed Trades:</span> <span id="info-trades" class="text-gray-200 font-mono">0</span>
         </div>
         <div class="flex justify-between text-gray-400">
-          <span>24h Volume:</span> <span id="info-volume" class="text-emerald-400 font-mono">0 lots</span>
+          <span>Session volume:</span> <span id="info-volume" class="text-emerald-400 font-mono">0 lots</span>
         </div>
       </div>
     </div>
@@ -823,8 +823,9 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
     let showMA = true;
 
     // Candlestick history: Array of { time, open, high, low, close, volume }
-    let candles = [];
-    let currentCandle = null;
+    const series = new Map([1,5,15,60].map(seconds => [seconds,[]]));
+    let sessionHigh = engine.lastPrice;
+    let sessionLow = engine.lastPrice;
 
     // Symbols list for Market Watch
     const symbols = [
@@ -850,17 +851,31 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
 
     function initCandles(basePrice) {
       const now = Math.floor(Date.now() / 1000);
-      let p = basePrice;
-      for (let i = 40; i >= 0; i--) {
-        const o = p;
-        const delta = (Math.random() - 0.49) * 2;
-        const c = Math.max(10, o + delta);
-        const h = Math.max(o, c) + Math.random() * 1.5;
-        const l = Math.min(o, c) - Math.random() * 1.5;
-        candles.push({ time: now - i * timeframeSeconds, open: o, high: h, low: l, close: c, volume: Math.floor(Math.random() * 40 + 10) });
-        p = c;
+      // Seed each interval from the same simulated history, ending at the opening price.
+      let price = basePrice;
+      const history = [];
+      for (let i=1;i<=3000;i++) {
+        history.push(price);
+        price += Math.floor(Math.random()*3)-1;
       }
-      currentCandle = { ...candles[candles.length - 1], volume: 0 };
+      history.reverse().forEach((value,index) => appendTick(value,0,now-history.length+index));
+      appendTick(basePrice,0,now);
+    }
+
+    function appendTick(price,qty,now) {
+      for (const [seconds,bars] of series) {
+        const time = now - now % seconds;
+        const last = bars.at(-1);
+        if (!last || last.time < time) {
+          bars.push({time,open:price,high:price,low:price,close:price,volume:qty});
+          if (bars.length>100) bars.shift();
+        } else {
+          last.high = Math.max(last.high,price);
+          last.low = Math.min(last.low,price);
+          last.close = price;
+          last.volume += qty;
+        }
+      }
     }
 
     // =========================================================================
@@ -874,22 +889,14 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       canvas.width = wrapper.clientWidth * window.devicePixelRatio;
       canvas.height = wrapper.clientHeight * window.devicePixelRatio;
       ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+      drawChart();
     }
-    window.addEventListener('resize', resizeCanvas);
+    new ResizeObserver(resizeCanvas).observe(document.getElementById('chart-wrapper'));
 
     function updateCandleWithTrade(price, qty) {
-      if (!currentCandle) return;
-      currentCandle.high = Math.max(currentCandle.high, price);
-      currentCandle.low = Math.min(currentCandle.low, price);
-      currentCandle.close = price;
-      currentCandle.volume += qty;
-
-      const now = Math.floor(Date.now() / 1000);
-      if (now - currentCandle.time >= timeframeSeconds) {
-        candles.push({ ...currentCandle });
-        if (candles.length > 100) candles.shift();
-        currentCandle = { time: now, open: price, high: price, low: price, close: price, volume: 0 };
-      }
+      sessionHigh = Math.max(sessionHigh,price);
+      sessionLow = Math.min(sessionLow,price);
+      appendTick(price,qty,Math.floor(Date.now()/1000));
     }
 
     function drawChart() {
@@ -909,10 +916,10 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
         ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
       }
 
-      const allCandles = [...candles, currentCandle].filter(Boolean);
+      const allCandles = series.get(timeframeSeconds);
       if (allCandles.length < 2) return;
 
-      const visible = allCandles.slice(-50);
+      const visible = allCandles.slice(-Math.max(2,Math.min(50,Math.floor((w-84)/7))));
       let minP = Math.min(...visible.map(c => c.low));
       let maxP = Math.max(...visible.map(c => c.high));
       if (minP === maxP) { minP -= 1; maxP += 1; }
@@ -922,7 +929,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
 
       const rightAxisWidth = 60;
       const chartWidth = w - rightAxisWidth;
-      const candleWidth = Math.max(4, Math.floor(chartWidth / visible.length) - 3);
+      const candleWidth = Math.max(4, (chartWidth-24) / visible.length - 3);
 
       function getY(p) {
         return h - 30 - ((p - minP) / (maxP - minP)) * (h - 60);
@@ -959,13 +966,15 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       });
 
       // Moving Average (SMA 20)
-      if (showMA && visible.length >= 5) {
+      if (showMA && allCandles.length >= 20) {
         ctx.strokeStyle = '#38bdf8';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         let started = false;
         for (let i = 0; i < visible.length; i++) {
-          const slice = visible.slice(Math.max(0, i - 19), i + 1);
+          const end = allCandles.length - visible.length + i + 1;
+          if (end < 20) continue;
+          const slice = allCandles.slice(end - 20,end);
           const ma = slice.reduce((acc, v) => acc + v.close, 0) / slice.length;
           const x = i * (candleWidth + 3) + 20 + candleWidth / 2;
           const y = getY(ma);
@@ -1020,7 +1029,8 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
     }
 
     function quickLimitFromDOM(side) {
-      const price = side === 'BUY' ? Math.max(1,(engine.getBestBid() || 68418)-1) : (engine.getBestAsk() || 68422)+1;
+      const price = side === 'BUY' ? Math.max(1,(engine.getBestBid() ?? engine.lastPrice)-1)
+        : (engine.getBestAsk() ?? engine.lastPrice)+1;
       placeOrder(side,'LIMIT',10,price);
     }
 
@@ -1116,15 +1126,19 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
     // 5. Render All MT5 Panels (DOM, Market Watch, Positions, Margin Bar)
     // =========================================================================
     function renderAll() {
-      const bb = engine.getBestBid() || 68418;
-      const ba = engine.getBestAsk() || 68422;
-      const spread = Math.max(0, ba - bb);
-
-      // 1. One-Click Trading Widget updates
-      document.getElementById('oct-bid-price').textContent = bb.toFixed(2);
-      document.getElementById('oct-ask-price').textContent = ba.toFixed(2);
-      document.getElementById('bar-spread').textContent = spread.toFixed(2);
-      document.getElementById('dom-spread').textContent = spread.toFixed(2);
+      const bb = engine.getBestBid();
+      const ba = engine.getBestAsk();
+      const formatQuote = (value, digits=2) => value === null ? '—' : value.toFixed(digits);
+      const spread = bb===null || ba===null ? '—' : (ba-bb).toFixed(2);
+      for (const [key,value] of [['oct-bid-price',bb],['oct-ask-price',ba]]) {
+        const quote = document.getElementById(key);
+        quote.textContent = formatQuote(value);
+        quote.closest('button').disabled = value===null;
+      }
+      document.getElementById('bar-high').textContent = sessionHigh.toFixed(2);
+      document.getElementById('bar-low').textContent = sessionLow.toFixed(2);
+      document.getElementById('bar-spread').textContent = spread;
+      document.getElementById('dom-spread').textContent = spread;
 
       // 2. Market Watch update
       document.getElementById('market-watch-body').innerHTML = symbols.map((s, idx) => {
@@ -1133,14 +1147,14 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
         return `
           <tr class="mt-bg-hover cursor-pointer ${idx === 0 ? 'bg-[#1d2635]' : ''}">
             <td class="py-1 px-2 font-bold ${idx === 0 ? 'text-blue-400' : 'text-gray-300'}">${s.sym}</td>
-            <td class="py-1 px-1 text-right text-emerald-400">${bid.toFixed(idx === 2 ? 4 : 2)}</td>
-            <td class="py-1 px-2 text-right text-red-400">${ask.toFixed(idx === 2 ? 4 : 2)}</td>
+            <td class="py-1 px-1 text-right text-emerald-400">${formatQuote(bid,['EURUSD','GBPUSD'].includes(s.sym) ? 4 : 2)}</td>
+            <td class="py-1 px-2 text-right text-red-400">${formatQuote(ask,['EURUSD','GBPUSD'].includes(s.sym) ? 4 : 2)}</td>
           </tr>
         `;
       }).join('');
 
       // 3. Depth of Market (DOM) Ladder
-      const sortedAsks = Array.from(engine.asks.values()).sort((a, b) => b.price - a.price).slice(0, 6);
+      const sortedAsks = Array.from(engine.asks.values()).sort((a, b) => a.price - b.price).slice(0, 6).reverse();
       const maxAskQty = Math.max(1, ...sortedAsks.map(l => l.totalQty));
       document.getElementById('dom-asks').innerHTML = sortedAsks.map(l => {
         const pct = Math.round((l.totalQty / maxAskQty) * 100);
@@ -1174,7 +1188,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       document.getElementById('positions-table-body').innerHTML = account.positions.map(p => {
         const cur = engine.lastPrice;
         const diff = p.type === 'BUY' ? (cur - p.openPrice) : (p.openPrice - cur);
-        const profit = diff * p.volume * 100;
+        const profit = Math.round(diff * p.qty * 1000)/100;
         totalFloatingPnL += profit;
         usedMargin += p.volume * 10000 / activeUser.leverage;
 
@@ -1241,7 +1255,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       document.getElementById('history-trades-count').textContent = account.closedHistory.length;
       document.getElementById('info-seq').textContent = engine.seq.toLocaleString();
       document.getElementById('info-trades').textContent = engine.tradeId.toLocaleString();
-      document.getElementById('info-volume').textContent = `${engine.totalVolume.toLocaleString()} lots`;
+      document.getElementById('info-volume').textContent = `${(engine.totalVolume / 10).toLocaleString()} lots`;
 
       drawChart();
       if (!restoring) scheduleSave();
@@ -1327,7 +1341,6 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
         b.className = 'tf-btn px-2 py-0.5 rounded text-[11px] font-medium text-gray-400 hover:text-white';
       });
       event.target.className = 'tf-btn px-2 py-0.5 rounded text-[11px] font-medium text-blue-400 bg-[#181f2a]';
-      initCandles(engine.lastPrice);
       drawChart();
     }
 
@@ -1381,12 +1394,20 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       if (!Number.isInteger(lots*10) || lots<=0 || lots>1000) return alert('Check order volume.');
       const qty = Math.round(lots * 10);
       const price = type === 'LIMIT' ? parseFloat(document.getElementById('modal-price').value) : null;
-      const sl = parseFloat(document.getElementById('modal-sl').value) || null;
-      const tp = parseFloat(document.getElementById('modal-tp').value) || null;
+      const optionalPrice = id => {
+        const field = document.getElementById(id);
+        return field.value === '' && !field.validity.badInput ? null : field.valueAsNumber;
+      };
+      const sl = optionalPrice('modal-sl');
+      const tp = optionalPrice('modal-tp');
       if ([price,sl,tp].some(v => v !== null && (!Number.isInteger(v) || v<=0 || v>=1e12))) return alert('Check order prices.');
+      const reference = price ?? (side==='BUY' ? engine.getBestAsk() : engine.getBestBid());
+      if (reference === null) return alert('No liquidity. Start the simulated market or place a limit order.');
+      const direction = side==='BUY' ? 1 : -1;
+      if ((sl!==null && direction*(sl-reference)>=0) || (tp!==null && direction*(tp-reference)<=0))
+        return alert('Check stop loss and take profit against the entry price.');
       placeOrder(side,type,qty,price,sl,tp);
       closeOrderModal();
-      renderAll();
     }
 
     window.addEventListener('pagehide', () => clearInterval(autoTradeInterval));

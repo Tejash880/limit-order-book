@@ -8,30 +8,22 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import ipaddress
+import json
 import logging
 import math
 import os
 import re
-import signal
-import ssl
-import threading
-from collections import deque
-
-from argon2 import PasswordHasher
-from argon2.exceptions import InvalidHashError, VerificationError
-
-hasher = PasswordHasher()
-attempts: dict[str, deque[float]] = {}
-lock = threading.Lock()
-
-import hmac
-import json
 import secrets
+import signal
 import sqlite3
+import ssl
 import sys
+import threading
 import time
 import traceback
+from collections import deque
 from collections.abc import Iterator
 from contextlib import contextmanager
 from http import HTTPStatus
@@ -40,6 +32,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError
+
+hasher = PasswordHasher()
+attempts: dict[str, deque[float]] = {}
+lock = threading.Lock()
 ROOT = Path(__file__).resolve().parent
 DB_PATH = Path(os.environ.get("TRADER_DB", str(ROOT / "demo_accounts.sqlite3")))
 COOKIE = "institutional_trader_session"
@@ -223,6 +221,15 @@ logger.addHandler(stream)
 class Handler(BaseHTTPRequestHandler):
     timeout = 10
     owner_id: int | None = None
+    db_seconds = 0.0
+
+    @contextmanager
+    def measure_sql(self) -> Iterator[None]:
+        started = time.monotonic()
+        try:
+            yield
+        finally:
+            self.db_seconds += time.monotonic() - started
 
     def log_message(self, format: str, *args: object) -> None:
         # The default access log contains raw request targets.
@@ -234,7 +241,7 @@ class Handler(BaseHTTPRequestHandler):
     def record(self, level: str, event: str) -> None:
         print(json.dumps({"timestamp":time.time(), "request_id":self.request_id, "level":level,
             "event":event, "user_id":self.owner_id, "status":getattr(self,"status",None),
-            "duration_ms":round((time.monotonic()-self.started)*1000,2)}),file=sys.stderr,flush=True)
+            "db_ms":round(self.db_seconds*1000,2), "duration_ms":round((time.monotonic()-self.started)*1000,2)}),file=sys.stderr,flush=True)
 
     def end_headers(self) -> None:
         self.send_header("X-Frame-Options","DENY")
@@ -252,6 +259,9 @@ class Handler(BaseHTTPRequestHandler):
             super().handle()
         except (ConnectionError, TimeoutError):
             self.record("info","disconnect")
+        except sqlite3.OperationalError:
+            logger.exception(self.request_id)
+            self.send_json(503,{"error":"Account storage temporarily unavailable"})
         except Exception:
             logger.exception(self.request_id)
             self.send_json(500,{"error":"Request failed"})
@@ -295,7 +305,8 @@ class Handler(BaseHTTPRequestHandler):
         except (KeyError, CookieError):
             return None
         token_hash = hashlib.sha256(token.encode()).hexdigest()
-        row: sqlite3.Row | None = db.execute("""
+        with self.measure_sql():
+            row: sqlite3.Row | None = db.execute("""
             SELECT users.* FROM users JOIN sessions ON users.id=sessions.user_id
             WHERE sessions.token_hash=? AND sessions.expires_at>?
         """, (token_hash, int(time.time()))).fetchone()
@@ -321,7 +332,10 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path
         if path in ("/health", "/ready"):
             try:
-                with connect() as db:
+                if not DB_PATH.is_file():
+                    self.send_json(503,{"ready":False})
+                    return
+                with self.measure_sql(), connect() as db:
                     db.execute("SELECT revision FROM users LIMIT 1").fetchone()
                     db.execute("SELECT user_id FROM sessions LIMIT 1").fetchone()
                 self.send_json(200,{"ready":True})
@@ -457,7 +471,8 @@ class Handler(BaseHTTPRequestHandler):
         email = str(data.get("email", "")).strip().lower()
         password = str(data.get("password", ""))
         with connect() as db:
-            user = db.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+            with self.measure_sql():
+                user = db.execute("SELECT * FROM users WHERE email=?", (email,)).fetchone()
             if user is None or not verify_password(password, user["password_hash"]):
                 self.send_json(401, {"error": "Incorrect email or password"})
                 return
@@ -489,12 +504,13 @@ class Handler(BaseHTTPRequestHandler):
             if type(revision) is not int or data.get("owner") != user["id"] or revision != user["revision"]:
                 self.send_json(409, {"error": "Account changed. Reload before continuing."})
                 return
-            changed = db.execute("UPDATE users SET state=?, revision=revision+1 WHERE id=? AND revision=?",
-                                 (encoded, user["id"], revision))
+            with self.measure_sql():
+                changed = db.execute("UPDATE users SET state=?, revision=revision+1 WHERE id=? AND revision=?",
+                                     (encoded, user["id"], revision))
+                db.commit()
             if not changed.rowcount:
                 self.send_json(409, {"error": "Another tab saved first. Reload."})
                 return
-            db.commit()
             self.send_json(200, {"revision": revision + 1})
 
     def logout(self) -> None:
