@@ -239,9 +239,16 @@ class Handler(BaseHTTPRequestHandler):
         self.status = code
 
     def record(self, level: str, event: str) -> None:
-        print(json.dumps({"timestamp":time.time(), "request_id":self.request_id, "level":level,
+        line = json.dumps({"timestamp":time.time(), "request_id":self.request_id, "level":level,
             "event":event, "user_id":self.owner_id, "status":getattr(self,"status",None),
-            "db_ms":round(self.db_seconds*1000,2), "duration_ms":round((time.monotonic()-self.started)*1000,2)}),file=sys.stderr,flush=True)
+            "db_ms":round(self.db_seconds*1000,2), "duration_ms":round((time.monotonic()-self.started)*1000,2)})
+        # Serialize with exception records emitted by the same stream handler.
+        stream.acquire()
+        try:
+            sys.stderr.write(line + "\n")
+            sys.stderr.flush()
+        finally:
+            stream.release()
 
     def end_headers(self) -> None:
         self.send_header("X-Frame-Options","DENY")

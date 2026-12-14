@@ -110,6 +110,19 @@ class DemoAccountTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 demo.check_state(state)
 
+    def test_request_record_is_one_write(self) -> None:
+        import time
+        from unittest.mock import patch
+        handler = object.__new__(demo.Handler)
+        handler.started = time.monotonic()
+        handler.request_id = "sample"
+        with patch("sys.stderr") as output:
+            handler.record("info","request")
+            output.write.assert_called_once()
+            line = output.write.call_args.args[0]
+            self.assertTrue(line.endswith("\n"))
+            self.assertEqual(json.loads(line)["request_id"],"sample")
+
     def test_redaction(self) -> None:
         import logging
         import sys
