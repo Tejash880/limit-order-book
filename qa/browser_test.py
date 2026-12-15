@@ -62,6 +62,12 @@ def run() -> None:
                     for width in (320,768,1440):
                         browser.execute_cdp_cmd("Emulation.setDeviceMetricsOverride",{"width":width,"height":810,"deviceScaleFactor":1,"mobile":False})
                         layout()
+                        assert browser.execute_script("""
+                          return ['header','footer'].every(selector=>{
+                            const box=document.querySelector(selector);
+                            return box.scrollHeight<=box.clientHeight && box.scrollWidth<=box.clientWidth;
+                          });
+                        """), f"Account controls clipped at {width}px"
                         assert el("chart-wrapper").size["width"] >= 275
                         wait.until(lambda d: d.execute_script("""
                             const probe = document.createElement("canvas").getContext("2d",{willReadFrequently:true});
@@ -78,6 +84,7 @@ def run() -> None:
                         assert browser.switch_to.active_element.get_attribute("data-action")=="openOrderModal"
                     assert el("open-positions-count").text=="0"
                     history = browser.execute_script("return series.get(timeframeSeconds)")
+                    assert any(bar["open"]!=bar["close"] for bar in history)
                     original = browser.execute_script("return canvas.toDataURL()")
                     click("#ct-line")
                     assert browser.execute_script("return canvas.toDataURL()") != original
@@ -94,8 +101,15 @@ def run() -> None:
                         wait.until(lambda d: el("sync").text=="Saved")
                         browser.refresh()
                         wait.until(lambda d: el("open-positions-count").text=="1")
+                    browser.execute_script("""
+                      window.realFetch=window.fetch;
+                      window.fetch=async () => { throw new TypeError('offline'); };
+                    """)
                     old_screen = el("auth-screen")
                     click("button[data-action='logout']")
+                    wait.until(lambda d: el("retry-logout").is_displayed())
+                    browser.execute_script("window.fetch=window.realFetch")
+                    el("retry-logout").click()
                     wait.until(conditions.staleness_of(old_screen))
                     wait.until(lambda d: el("auth-screen").is_displayed())
                 wait.until(lambda d: el("auth-login-tab").is_enabled())
@@ -119,9 +133,12 @@ def run() -> None:
                 el("login-password").send_keys("NewDemoSecret123",Keys.ENTER)
                 wait.until(lambda d: el("open-positions-count").text=="1")
                 click("#positions-table-body button")
+                browser.execute_script("document.getElementById('oct-lot').value='0.3'")
                 click("button[data-action^='quickLimitFromDOM'][data-action*='BUY']")
+                assert browser.execute_script("return account.pendingOrders[0].volume")==0.3
                 el("tab-btn-orders").click()
                 click("#orders-table-body button")
+                assert browser.execute_script("return ![...engine.orders.keys()].some(id=>id.startsWith('lmt_'))")
                 wait.until(lambda d: el("sync").text=="Saved")
                 browser.refresh()
                 wait.until(lambda d: el("history-trades-count").text=="1")
@@ -151,6 +168,27 @@ def run() -> None:
                 browser.execute_script("window.fetch=window.realFetch")
                 el("retry-save").click()
                 wait.until(lambda d: el("sync").text=="Saved")
+                browser.execute_script("placeOrder('BUY','LIMIT',3,69004,68000,70000)")
+                wait.until(lambda d: el("sync").text=="Saved")
+                browser.refresh()
+                wait.until(lambda d: el("history-trades-count").text=="1")
+                assert browser.execute_script("""
+                    const o=account.pendingOrders[0];
+                    return [engine.lastPrice,account.positions.length,o && o.price,o && o.volume,
+                            o && o.sl,o && o.tp,engine.tradeId];
+                """)==[69005,1,69004,0.3,68000,70000,0]
+                assert browser.execute_script("""
+                    const snapshot = accountSnapshot();
+                    const notify = window.alert;
+                    let warning = '';
+                    window.alert = message => {warning=message;};
+                    try {
+                      placeOrder('SELL','MARKET',1000);
+                      return warning.includes('own pending order') && accountSnapshot()===snapshot && !engine.tradeId;
+                    } finally { window.alert=notify; }
+                """), "A market order matched its owner's pending order"
+                browser.execute_script("cancelPending(account.pendingOrders[0].ticket)")
+                wait.until(lambda d: el("sync").text=="Saved")
                 browser.refresh()
                 wait.until(lambda d: el("open-positions-count").text=="1")
                 assert browser.execute_script("return [account.positions[0].qty,account.positions[0].openPrice]")==[5,69003]
@@ -175,18 +213,20 @@ def run() -> None:
                     renderAll();
                     const cells = close.closest("tr").cells;
                     return document.activeElement === close && cells[7].textContent===engine.lastPrice.toFixed(2) &&
-                      cells[8].textContent==='$-29100.00' &&
+                      cells[8].textContent==='$-450100.00' &&
                       history.isConnected;
                 """), "A quote update lost keyboard focus or rebuilt unchanged history"
                 assert browser.execute_script("""
                     for (let i=1;i<=8;i++) engine.processOrder('deep'+i,'SELL','LIMIT',1,70000+i);
                     renderAll();
-                    return document.getElementById('dom-asks').textContent.includes('68421.00');
+                    return document.getElementById('dom-asks').textContent.includes('60001.00');
                 """)
+                before = browser.execute_script("return engine.seq")
                 click("#btn-toggle-algo")
-                wait.until(lambda d: d.execute_script("return engine.seq>=22"))
+                wait.until(lambda d: d.execute_script("return engine.seq") >= before+3)
                 click("#btn-toggle-algo")
                 assert browser.execute_script("return autoTradeInterval===null")
+                wait.until(lambda d: el("sync").text=="Saved")
                 read_logs: Callable[[str], list[dict[str, object]]] = browser.get_log
                 logs = read_logs("browser")
                 assert not logs,logs

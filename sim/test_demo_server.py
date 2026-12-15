@@ -64,7 +64,7 @@ class DemoAccountTests(unittest.TestCase):
         self.assertEqual(created["user"]["deposit"], 25000)
         self.assertEqual(self.register(bob, "bob@example.com")[0], 201)
         state = {"account": {"balance": 24650, "positions": [{"ticket": 10001, "time":"12:30:01","sym":"BTCUSD","type":"BUY","qty":10,"volume":1,"openPrice":100,"sl":None,"tp":None}],
-                             "pendingOrders": [], "closedHistory": []}, "ticketCounter": 10002}
+                             "pendingOrders": [], "closedHistory": []}, "ticketCounter": 10002, "marketPrice": 69005}
         self.assertEqual(self.request(alice, "/api/state", {"owner": created["user"]["id"], "revision": 0, "state": state})[0], 200)
         self.assertEqual(self.request(alice, "/api/me")[1]["state"], state)
         self.assertIsNone(self.request(bob, "/api/me")[1]["state"])
@@ -100,6 +100,13 @@ class DemoAccountTests(unittest.TestCase):
         self.assertEqual(self.request(client,"/api/session")[0],200)
         self.assertEqual(self.request(client,"/api/logout",{})[0],200)
         self.assertIsNone(self.request(client,"/api/session")[1]["user"])
+
+    def test_market_price_checkpoint(self) -> None:
+        state: dict[str, Any] = {"account":{"balance":100,"positions":[],"pendingOrders":[],"closedHistory":[]},"ticketCounter":10001}
+        demo.check_state(state)
+        for invalid in [0, -1, False, 1.5, None, "69005", 10**15]:
+            with self.subTest(price=invalid), self.assertRaises(ValueError):
+                demo.check_state({**state, "marketPrice":invalid})
 
     def test_bad_snapshots(self) -> None:
         import random

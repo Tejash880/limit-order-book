@@ -225,7 +225,11 @@ def verify_password(password: str, stored: str) -> bool:
 def check_state(state: dict[str, Any]) -> None:
     account = state["account"]
     counter = state.get("ticketCounter")
-    if set(state) != {"account","ticketCounter"} or type(counter) is not int or not 10001 <= counter <= 2**53-1:
+    if "marketPrice" in state:
+        price = state["marketPrice"]
+        if type(price) is not int or not 0 < price < 10**15:
+            raise ValueError("Invalid market price")
+    if set(state) - {"marketPrice"} != {"account","ticketCounter"} or type(counter) is not int or not 10001 <= counter <= 2**53-1:
         raise ValueError("Invalid ticket counter")
     if set(account) != {"positions","pendingOrders","closedHistory","balance"}:
         raise ValueError("Invalid account fields")

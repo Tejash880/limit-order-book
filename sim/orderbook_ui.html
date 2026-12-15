@@ -84,8 +84,13 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 #order-modal{overflow:auto;align-items:safe center}
 #account-label{overflow-wrap:anywhere;white-space:normal}
 @media(max-width:1100px){
-header,header div,footer,footer div,body>div:has(.tf-btn),body>div:has(.tf-btn) div,body>div.h-52>div:first-child{flex-wrap:wrap;height:auto;gap:5px;white-space:normal}
-header,footer,body>div:has(.tf-btn){padding:8px}
+header.h-9,header div,footer.h-6,footer div,body>div:has(.tf-btn),body>div:has(.tf-btn) div,body>div.h-52>div:first-child{flex-wrap:wrap;height:auto;gap:5px;white-space:normal}
+header.h-9,footer.h-6,body>div:has(.tf-btn){padding:8px}
+header>div,footer>div{max-width:100%}
+header>div:first-child>div:nth-child(2){display:none}
+header div>*+*,footer div>*+*{margin-left:0!important}
+header>div:last-child{flex:1 1 100%}
+header button{min-height:38px}
 body>div:has(#chart-wrapper){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:none;overflow:visible}
 body>div:has(#chart-wrapper)>div:has(#chart-wrapper){grid-column:1/-1;grid-row:1;height:350px}
 body .w-64{width:100%;height:300px;overflow:auto}
@@ -174,7 +179,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
     </div>
   </div>
 
-  <div id="save-error" hidden role="alert"><span></span> <button hidden id="retry-save">Retry save</button> <button data-action="location.reload">Reload saved account</button></div>
+  <div id="save-error" hidden role="alert"><span></span> <button hidden id="retry-logout">Retry sign out</button> <button hidden id="retry-save">Retry save</button> <button data-action="location.reload">Reload saved account</button></div>
   <!-- 1. MT5 Top Navigation Bar -->
   <header class="h-9 bg-[#181f2a] border-b mt-border flex items-center justify-between px-3 text-xs">
     <div class="flex items-center space-x-4">
@@ -251,7 +256,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
     <div class="w-64 border-r mt-border bg-[#151b24] flex flex-col flex-shrink-0">
       <div class="h-7 bg-[#181f2a] px-2.5 flex items-center justify-between border-b mt-border font-semibold text-gray-300">
         <span>Market Watch</span>
-        <span class="text-[10px] text-gray-400 font-normal">Symbols (8)</span>
+        <span class="text-[10px] text-gray-400 font-normal">BTCUSD only</span>
       </div>
 
       <div tabindex="0" role="region" aria-label="Market watch" class="flex-1 overflow-y-auto">
@@ -322,9 +327,9 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
 
       <!-- DOM Column Headers -->
       <div class="grid grid-cols-3 bg-[#181f2a] text-gray-400 px-2 py-1 border-b mt-border font-medium text-[10px]">
-        <div>Bid Qty</div>
+        <div>Bid lots</div>
         <div class="text-center">Price</div>
-        <div class="text-right">Ask Qty</div>
+        <div class="text-right">Ask lots</div>
       </div>
 
       <!-- Asks Ladder (Red) -->
@@ -544,7 +549,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
           id, side, type, price: type === 'LIMIT' ? price : null,
           originalQty: qty, remainingQty: qty, filledQty: 0, seq: this.seq
         };
-        this.orders.set(id, order);
+
         const executedTrades = [];
 
         if (side === 'BUY') {
@@ -572,7 +577,10 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
               if (this.trades.length > 2000) this.trades.pop();
               executedTrades.push(t);
 
-              if (maker.remainingQty === 0) level.orders.shift();
+              if (maker.remainingQty === 0) {
+                level.orders.shift();
+                this.orders.delete(maker.id);
+              }
             }
             if (level.totalQty === 0 || level.orders.length === 0) this.asks.delete(bestAsk);
           }
@@ -608,7 +616,10 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
               if (this.trades.length > 2000) this.trades.pop();
               executedTrades.push(t);
 
-              if (maker.remainingQty === 0) level.orders.shift();
+              if (maker.remainingQty === 0) {
+                level.orders.shift();
+                this.orders.delete(maker.id);
+              }
             }
             if (level.totalQty === 0 || level.orders.length === 0) this.bids.delete(bestBid);
           }
@@ -621,6 +632,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
           }
         }
 
+        if (order.remainingQty && type === "LIMIT") this.orders.set(id, order);
         return { order, trades: executedTrades };
       }
 
@@ -634,6 +646,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
           level.orders = level.orders.filter(o => o.id !== id);
           if (level.totalQty === 0 || level.orders.length === 0) book.delete(order.price);
         }
+        this.orders.delete(id);
         order.remainingQty = 0;
         return true;
       }
@@ -657,7 +670,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
 
     let activeUser = null;
     let lastSavedState = '';
-    let restoring = true;
+    let marketPrice = engine.lastPrice;
     let saving = null;
     let locked = false;
     const terminal = Array.from(document.body.children).filter(el => !['auth-screen','save-error'].includes(el.id));
@@ -793,7 +806,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
         positions: account.positions,
         pendingOrders: account.pendingOrders,
         closedHistory: account.closedHistory
-      }, ticketCounter});
+      }, ticketCounter, marketPrice});
     }
 
     function scheduleSave() {
@@ -846,14 +859,14 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       account.pendingOrders ||= [];
       account.closedHistory ||= [];
       ticketCounter = state && Number.isInteger(state.ticketCounter) ? state.ticketCounter : 10001;
-      lastSavedState = accountSnapshot();
-      const restored = account.pendingOrders;
-      account.pendingOrders = [];
-      for (const order of restored) {
-        placeOrder(order.type.split(' ')[0],'LIMIT',Math.round(order.volume*10),
-          order.price,order.sl ?? null,order.tp ?? null,order.ticket);
+      marketPrice = state?.marketPrice ?? engine.lastPrice;
+      engine.lastPrice = sessionHigh = sessionLow = marketPrice;
+      // Rebuild resting orders first. New simulated quotes must never fill them on login.
+      for (const order of account.pendingOrders) {
+        engine.processOrder(order.id,order.type.split(' ')[0],'LIMIT',Math.round(order.volume*10),order.price);
       }
-      restoring = false;
+      initSeedBook();
+      lastSavedState = accountSnapshot();
       document.getElementById('account-label').textContent = `${user.first_name} #${user.id} (Demo)`;
       document.getElementById('leverage-label').textContent = `1:${user.leverage}`;
       document.getElementById('auth-screen').classList.add('hidden');
@@ -901,14 +914,26 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       } catch (exc) { error.textContent = exc.message; } finally { busy(false); }
     }
 
+    document.getElementById('retry-logout').addEventListener('click', event => {
+      event.target.hidden = true;
+      locked = false;
+      logout();
+    });
     async function logout() {
       if (locked) return;
       clearInterval(autoTradeInterval);
       terminal.forEach(el => el.inert = true);
+      marketPrice = engine.lastPrice;
+      scheduleSave();
       await saving;
       if (locked) return;
-      await api('/api/logout', {});
-      location.reload();
+      try {
+        await api('/api/logout', {});
+        location.reload();
+      } catch (error) {
+        fail('Sign out failed. Check your connection and retry.');
+        document.getElementById('retry-logout').hidden = false;
+      }
     }
 
     async function bootstrapAuth() {
@@ -947,10 +972,12 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
 
     // Initialize initial seed liquidity
     function initSeedBook() {
-       const base = 68420;
+       const base = engine.lastPrice;
+      const bidBase = Math.min(base,engine.getBestAsk() ?? base);
+      const askBase = Math.max(base,engine.getBestBid() ?? base);
       for (let i = 1; i <= 6; i++) {
-        engine.processOrder(`seed_b_${i}`, 'BUY', 'LIMIT', Math.floor(Math.random() * 20 + 5), base - i);
-        engine.processOrder(`seed_a_${i}`, 'SELL', 'LIMIT', Math.floor(Math.random() * 20 + 5), base + i);
+        if (bidBase > i) engine.processOrder('seed_b_'+i, 'BUY', 'LIMIT', Math.floor(Math.random() * 20 + 5), bidBase - i);
+        engine.processOrder('seed_a_'+i, 'SELL', 'LIMIT', Math.floor(Math.random() * 20 + 5), askBase + i);
       }
       initCandles(base);
     }
@@ -962,9 +989,14 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       const history = [];
       for (let i=1;i<=3000;i++) {
         history.push(price);
-        price += Math.floor(Math.random()*3)-1;
+        price = Math.max(1,price+Math.floor(Math.random()*3)-1);
       }
-      history.reverse().forEach((value,index) => appendTick(value,0,now-history.length+index));
+      history.reverse().forEach((value,index) => {
+        const second = now-history.length+index;
+        // Give the simulated opening history the same intra-second movement as playback.
+        appendTick(index ? history[index-1] : value,0,second);
+        appendTick(value,0,second);
+      });
       appendTick(basePrice,0,now);
     }
 
@@ -1127,20 +1159,26 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
     // =========================================================================
     // 4. Order Execution, One-Click Trading & Position Management
     // =========================================================================
-    function quickTrade(side) {
+    function quickQuantity() {
       const lots = Number(document.getElementById('oct-lot').value);
       if (!Number.isInteger(lots*10) || lots<=0 || lots>1000) return alert('Enter 0.1 to 1000 lots in steps of 0.1.');
-      const qty = Math.round(lots * 10);
-      placeOrder(side,'MARKET',qty);
+      return Math.round(lots * 10);
+    }
+
+    function quickTrade(side) {
+      const qty = quickQuantity();
+      if (qty) placeOrder(side,'MARKET',qty);
     }
 
     function quickLimitFromDOM(side) {
       const price = side === 'BUY' ? Math.max(1,(engine.getBestBid() ?? engine.lastPrice)-1)
         : (engine.getBestAsk() ?? engine.lastPrice)+1;
-      placeOrder(side,'LIMIT',10,price);
+      const qty = quickQuantity();
+      if (qty) placeOrder(side,'LIMIT',qty,price);
     }
 
     function recordFill(ticket,type,qty,openPrice,sl,tp) {
+      marketPrice = engine.lastPrice;
       account.positions.push({ticket,type,qty,volume:qty/10,openPrice,sl,tp,
         time:new Date().toLocaleTimeString(),sym:'BTCUSD'});
       logJournal('Filled #' + ticket + ' ' + type + ' ' + qty/10 + ' lots @ ' + openPrice.toFixed(2));
@@ -1160,7 +1198,30 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       }
     }
 
-    function placeOrder(side,type,qty,price=null,sl=null,tp=null,ticket=ticketCounter++) {
+    function wouldSelfMatch(side,qty,limit) {
+      if (!account.pendingOrders.length) return false;
+      const buy = side === 'BUY';
+      const book = buy ? engine.asks : engine.bids;
+      const levels = [...book.values()].sort((a,b) => buy ? a.price-b.price : b.price-a.price);
+      for (const level of levels) {
+        if (limit !== null && (buy ? level.price > limit : level.price < limit)) break;
+        for (const maker of level.orders) {
+          if (maker.id.startsWith('lmt_')) return true;
+          qty -= maker.remainingQty;
+          if (qty <= 0) return false;
+        }
+      }
+      return false;
+    }
+
+    function placeOrder(side,type,qty,price=null,sl=null,tp=null) {
+      // Preflight the entire order so a rejection cannot leave a partial fill.
+      if (wouldSelfMatch(side,qty,price)) {
+        alert('This would trade against your own pending order. Cancel it first or change the order.');
+        return false;
+      }
+      const ticket = ticketCounter++;
+      marketPrice = engine.lastPrice;
       const id = (type === 'LIMIT' ? 'lmt_' : 'mkt_') + ticket;
       const {order,trades} = engine.processOrder(id,side,type,qty,price);
       settle(trades);
@@ -1178,6 +1239,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       }
       checkSLTP(engine.lastPrice);
       renderAll();
+      return true;
     }
 
     function closePosition(ticket) {
@@ -1188,6 +1250,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       const diff = pos.type === 'BUY' ? (cur - pos.openPrice) : (pos.openPrice - cur);
       const profit = Math.round(diff * pos.qty * 1000)/100;
 
+      marketPrice = cur;
       account.balance = Math.round((account.balance+profit)*100)/100;
       account.closedHistory.unshift({
         ticket: pos.ticket,
@@ -1208,6 +1271,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       const idx = account.pendingOrders.findIndex(p => p.ticket === ticket);
       if (idx === -1) return;
       const ord = account.pendingOrders[idx];
+      marketPrice = engine.lastPrice;
       engine.cancelOrder(ord.id);
       account.pendingOrders.splice(idx, 1);
       logJournal(`Cancelled Pending Order #${ticket}`);
@@ -1256,7 +1320,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
         const bid = idx === 0 ? bb : s.bid;
         const ask = idx === 0 ? ba : s.ask;
         return `
-          <tr class="mt-bg-hover cursor-pointer ${idx === 0 ? 'bg-[#1d2635]' : ''}">
+          <tr class="mt-bg-hover ${idx === 0 ? 'bg-[#1d2635]' : ''}">
             <td class="py-1 px-2 font-bold ${idx === 0 ? 'text-blue-400' : 'text-gray-300'}">${s.sym}</td>
             <td class="py-1 px-1 text-right text-emerald-400">${formatQuote(bid,['EURUSD','GBPUSD'].includes(s.sym) ? 4 : 2)}</td>
             <td class="py-1 px-2 text-right text-red-400">${formatQuote(ask,['EURUSD','GBPUSD'].includes(s.sym) ? 4 : 2)}</td>
@@ -1270,11 +1334,11 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       document.getElementById('dom-asks').innerHTML = sortedAsks.map(l => {
         const pct = Math.round((l.totalQty / maxAskQty) * 100);
         return `
-          <div class="relative grid grid-cols-3 px-2 py-0.5 hover:bg-red-500/10 cursor-pointer">
+          <div class="relative grid grid-cols-3 px-2 py-0.5 hover:bg-red-500/10">
             <div class="absolute inset-y-0 right-0 dom-ask-bar" style="width: ${pct}%"></div>
             <div></div>
             <div class="text-center font-bold text-red-400 z-10">${l.price.toFixed(2)}</div>
-            <div class="text-right z-10 text-gray-200">${l.totalQty}</div>
+            <div class="text-right z-10 text-gray-200">${(l.totalQty / 10).toFixed(1)}</div>
           </div>
         `;
       }).join('') || '<div class="text-center py-2 text-gray-400 text-[10px]">No Asks</div>';
@@ -1284,9 +1348,9 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       document.getElementById('dom-bids').innerHTML = sortedBids.map(l => {
         const pct = Math.round((l.totalQty / maxBidQty) * 100);
         return `
-          <div class="relative grid grid-cols-3 px-2 py-0.5 hover:bg-emerald-500/10 cursor-pointer">
+          <div class="relative grid grid-cols-3 px-2 py-0.5 hover:bg-emerald-500/10">
             <div class="absolute inset-y-0 left-0 dom-bid-bar" style="width: ${pct}%"></div>
-            <div class="text-left z-10 text-gray-200">${l.totalQty}</div>
+            <div class="text-left z-10 text-gray-200">${(l.totalQty / 10).toFixed(1)}</div>
             <div class="text-center font-bold text-emerald-400 z-10">${l.price.toFixed(2)}</div>
             <div></div>
           </div>
@@ -1395,7 +1459,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       document.getElementById('info-volume').textContent = `${(engine.totalVolume / 10).toLocaleString()} lots`;
 
       drawChart();
-      if (!restoring) scheduleSave();
+      scheduleSave();
     }
 
     // =========================================================================
@@ -1428,9 +1492,6 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
         }
       }
 
-      for (const [id, order] of engine.orders) {
-        if (!order.remainingQty || order.type === 'MARKET') engine.orders.delete(id);
-      }
       checkSLTP(engine.lastPrice);
       renderAll();
     }
@@ -1439,6 +1500,8 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       if (autoTradeInterval) {
         clearInterval(autoTradeInterval);
         autoTradeInterval = null;
+        marketPrice = engine.lastPrice;
+        scheduleSave();
         document.getElementById('algo-icon').textContent = '▶';
         document.getElementById('algo-text').textContent = 'Start simulated market';
         document.getElementById('btn-toggle-algo').className = 'px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-medium flex items-center gap-1 shadow';
@@ -1545,8 +1608,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       const direction = side==='BUY' ? 1 : -1;
       if ((sl!==null && direction*(sl-reference)>=0) || (tp!==null && direction*(tp-reference)<=0))
         return alert('Check stop loss and take profit against the entry price.');
-      placeOrder(side,type,qty,price,sl,tp);
-      closeOrderModal();
+      if (placeOrder(side,type,qty,price,sl,tp)) closeOrderModal();
     }
 
     window.addEventListener('pagehide', () => clearInterval(autoTradeInterval));
@@ -1584,7 +1646,6 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       if (e.target.dataset.o) cancelPending(Number(e.target.dataset.o));
     });
     // Startup initialization
-    initSeedBook();
     resizeCanvas();
     renderAll();
     logJournal('Institutional Trader demo terminal initialized.');
