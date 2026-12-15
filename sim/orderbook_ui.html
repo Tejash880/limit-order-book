@@ -110,6 +110,10 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
 [tabindex="0"]:focus-visible{outline:2px solid #93c5fd;outline-offset:-3px}
 .btn-sell span,.btn-buy span{color:white}
 .auth-main .auth-error{overflow-wrap:anywhere}
+.backup-dialog{margin:auto;border:0;border-radius:10px;padding:22px;background:white;color:#172033;width:min(420px,94vw);font-size:14px}
+.backup-dialog::backdrop{background:#061020bb}
+.backup-dialog input{display:block;user-select:text;font:13px monospace;border:1px solid #798393;padding:8px;width:100%;margin:14px 0}
+.backup-dialog button{margin-top:14px;background:#2549b3;color:white;border-radius:6px;padding:9px 16px}
 </style></head>
 <body class="select-none text-xs">
 
@@ -674,6 +678,29 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       if (activeUser && e.key === 'Escape') closeOrderModal();
       if (activeUser && !locked && e.key === 'F9') {e.preventDefault();openOrderModal();}
     });
+    function showBackup(code) {
+      if (!code) return;
+      const box = document.createElement('dialog');
+      box.className = 'backup-dialog';
+      box.setAttribute('aria-label','Save your backup code');
+      const label = document.createElement('label');
+      label.textContent = 'Save your one-time backup code';
+      const value = document.createElement('input');
+      value.readOnly = true;
+      value.value = code;
+      value.addEventListener('focus', () => value.select());
+      label.append(value);
+      const message = document.createElement('p');
+      message.textContent = 'Store this code privately. Use it under Forgot password to recover your demo account. It will only be shown once.';
+      const done = document.createElement('button');
+      done.textContent = 'Continue';
+      done.id = 'backup-done';
+      done.onclick = () => box.close();
+      box.addEventListener('close', () => box.remove());
+      box.append(label,message,done);
+      document.body.append(box);
+      box.showModal();
+    }
     function busy(value) {
       document.querySelectorAll('.auth-screen button').forEach(b => b.disabled = value);
       document.querySelectorAll('.auth-submit').forEach(b => {
@@ -718,11 +745,12 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
             field('reset-note').textContent = 'If this email has an account, check your inbox. The code expires in 15 minutes. Wait a minute before requesting another.';
             showAuthTab('reset');
           } else {
-            await api('/api/reset',{code:field('reset-code').value.toLowerCase(),password:field('reset-password').value});
+            const resetResult = await api('/api/reset',{code:field('reset-code').value.toLowerCase(),password:field('reset-password').value});
             field('login-password').value = '';
             field('login-email').value = field('forgot-email').value;
             showAuthTab('login');
             field('login-error').textContent = 'Password changed. Sign in with your new password.';
+            showBackup(resetResult.backup);
           }
         } catch (exc) {
           error.textContent = exc.message;
@@ -869,6 +897,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
         });
         document.getElementById('reg-password').value = '';
         enterAccount(result.user, result.state);
+        showBackup(result.backup);
       } catch (exc) { error.textContent = exc.message; } finally { busy(false); }
     }
 
