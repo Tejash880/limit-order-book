@@ -41,7 +41,7 @@ action_strategy = st.one_of(
 )
 
 
-@settings(max_examples=100, deadline=None)
+@settings(max_examples=100, deadline=None, derandomize=True)
 @given(st.lists(action_strategy, min_size=5, max_size=100))
 def test_matching_engine_invariants(actions: list[tuple[Any, ...]]) -> None:
     """Verify all formal invariant properties hold continuously under randomized operations."""

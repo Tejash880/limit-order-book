@@ -9,7 +9,7 @@ The database contains contact data and virtual balances. Keep it outside source 
 New accounts use Argon2id. Existing PBKDF2 hashes upgrade on successful login.
 A second tab with an old revision receives 409. Reload discards its unsaved changes.
 
-Run `python -m pytest --hypothesis-seed=42` and `python qa/browser_test.py`.
+Run `python -m pytest` and `python qa/browser_test.py`.
 Chrome and a matching driver are required for the browser suite.
 The browser owns simulated matching and balances. Positions are separate.
 Search Market Watch by ticker, name or country and filter by asset class.
