@@ -1,9 +1,10 @@
 """Core domain models, enums, and event definitions for the Limit Order Book."""
 
 from __future__ import annotations
+
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Dict
+from typing import Any
 
 
 class Side(str, Enum):
@@ -78,7 +79,7 @@ class Event:
     """Base class for all matching engine emitted events."""
     seq_num: int
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         raise NotImplementedError
 
 
@@ -92,7 +93,7 @@ class AckEvent(Event):
     quantity: int
     remaining_qty: int
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "type": "ACK",
             "seq_num": self.seq_num,
@@ -105,7 +106,7 @@ class AckEvent(Event):
         }
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> AckEvent:
+    def from_dict(cls, data: dict[str, Any]) -> AckEvent:
         return cls(
             seq_num=data["seq_num"],
             order_id=data["order_id"],
@@ -123,7 +124,7 @@ class RejectEvent(Event):
     order_id: str
     reason: RejectReason
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "type": "REJECT",
             "seq_num": self.seq_num,
@@ -132,7 +133,7 @@ class RejectEvent(Event):
         }
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> RejectEvent:
+    def from_dict(cls, data: dict[str, Any]) -> RejectEvent:
         return cls(
             seq_num=data["seq_num"],
             order_id=data["order_id"],
@@ -152,7 +153,7 @@ class TradeEvent(Event):
     maker_remaining_qty: int
     taker_remaining_qty: int
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "type": "TRADE",
             "seq_num": self.seq_num,
@@ -167,7 +168,7 @@ class TradeEvent(Event):
         }
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> TradeEvent:
+    def from_dict(cls, data: dict[str, Any]) -> TradeEvent:
         return cls(
             seq_num=data["seq_num"],
             trade_id=data["trade_id"],
@@ -188,7 +189,7 @@ class CancelledEvent(Event):
     cancelled_qty: int
     reason: str = "CLIENT_REQUEST"
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "type": "CANCELLED",
             "seq_num": self.seq_num,
@@ -198,7 +199,7 @@ class CancelledEvent(Event):
         }
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> CancelledEvent:
+    def from_dict(cls, data: dict[str, Any]) -> CancelledEvent:
         return cls(
             seq_num=data["seq_num"],
             order_id=data["order_id"],
@@ -217,7 +218,7 @@ class AmendedEvent(Event):
     new_qty: int
     priority_lost: bool
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "type": "AMENDED",
             "seq_num": self.seq_num,
@@ -230,7 +231,7 @@ class AmendedEvent(Event):
         }
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> AmendedEvent:
+    def from_dict(cls, data: dict[str, Any]) -> AmendedEvent:
         return cls(
             seq_num=data["seq_num"],
             order_id=data["order_id"],
@@ -242,7 +243,7 @@ class AmendedEvent(Event):
         )
 
 
-def event_from_dict(data: Dict[str, Any]) -> Event:
+def event_from_dict(data: dict[str, Any]) -> Event:
     """Deserialize a dictionary back into the appropriate Event variant."""
     event_type = data.get("type")
     if event_type == "ACK":

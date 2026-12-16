@@ -16,22 +16,22 @@ Data Structure Architecture:
 """
 
 from __future__ import annotations
+
 import heapq
 from collections import deque
 from dataclasses import dataclass
-from typing import Deque, Dict, List, Optional
 
 from lob.models import (
-    Side,
-    OrderType,
-    RejectReason,
-    Order,
-    Event,
     AckEvent,
-    RejectEvent,
-    TradeEvent,
-    CancelledEvent,
     AmendedEvent,
+    CancelledEvent,
+    Event,
+    Order,
+    OrderType,
+    RejectEvent,
+    RejectReason,
+    Side,
+    TradeEvent,
 )
 
 
@@ -39,7 +39,7 @@ from lob.models import (
 class PriceLevel:
     """Aggregate volume and FIFO order queue for a single price tick."""
     price: int
-    orders: Deque[Order]
+    orders: deque[Order]
     total_qty: int = 0
 
 
@@ -47,33 +47,33 @@ class MatchingEngine:
     """Production-grade Limit Order Book matching engine."""
 
     __slots__ = (
-        "bids",
-        "asks",
-        "bid_heap",
-        "ask_heap",
-        "orders",
         "_seq",
         "_trade_id",
+        "ask_heap",
+        "asks",
+        "bid_heap",
+        "bids",
+        "orders",
         "validate_invariants",
     )
 
     def __init__(self, validate_invariants: bool = False) -> None:
-        self.bids: Dict[int, PriceLevel] = {}
-        self.asks: Dict[int, PriceLevel] = {}
-        self.bid_heap: List[int] = []  # Stores -price (max-heap simulation)
-        self.ask_heap: List[int] = []  # Stores +price (min-heap)
-        self.orders: Dict[str, Order] = {}
+        self.bids: dict[int, PriceLevel] = {}
+        self.asks: dict[int, PriceLevel] = {}
+        self.bid_heap: list[int] = []  # Stores -price (max-heap simulation)
+        self.ask_heap: list[int] = []  # Stores +price (min-heap)
+        self.orders: dict[str, Order] = {}
         self._seq: int = 0
         self._trade_id: int = 0
         self.validate_invariants: bool = validate_invariants
 
     @property
-    def best_bid(self) -> Optional[int]:
+    def best_bid(self) -> int | None:
         self._clean_bid_heap()
         return -self.bid_heap[0] if self.bid_heap else None
 
     @property
-    def best_ask(self) -> Optional[int]:
+    def best_ask(self) -> int | None:
         self._clean_ask_heap()
         return self.ask_heap[0] if self.ask_heap else None
 
@@ -85,7 +85,7 @@ class MatchingEngine:
             return bb >= ba
         return False
 
-    def get_order(self, order_id: str) -> Optional[Order]:
+    def get_order(self, order_id: str) -> Order | None:
         return self.orders.get(order_id)
 
     def _clean_bid_heap(self) -> None:
@@ -122,10 +122,10 @@ class MatchingEngine:
         side: Side,
         order_type: OrderType,
         quantity: int,
-        price: Optional[int] = None,
-    ) -> List[Event]:
+        price: int | None = None,
+    ) -> list[Event]:
         """Validate and execute an incoming order against the book."""
-        events: List[Event] = []
+        events: list[Event] = []
 
         # 1. Validation
         if order_id in self.orders:
@@ -172,8 +172,7 @@ class MatchingEngine:
             )
             return events
 
-        if order_type == OrderType.LIMIT:
-            if price is None or not isinstance(price, int) or price <= 0:
+        if order_type == OrderType.LIMIT and (not isinstance(price, int) or price <= 0):
                 self._seq += 1
                 events.append(
                     RejectEvent(
@@ -218,7 +217,7 @@ class MatchingEngine:
 
         return events
 
-    def _match(self, order: Order, events: List[Event]) -> None:
+    def _match(self, order: Order, events: list[Event]) -> None:
         """Core matching pipeline: aggresses against opposite price levels."""
         if order.side == Side.BUY:
             asks = self.asks
@@ -229,7 +228,7 @@ class MatchingEngine:
                     break
 
                 best_ask = ask_heap[0]
-                if order.order_type == OrderType.LIMIT and best_ask > order.price:
+                if order.order_type == OrderType.LIMIT and order.price is not None and best_ask > order.price:
                     break
 
                 level = asks[best_ask]
@@ -265,7 +264,7 @@ class MatchingEngine:
                     break
 
                 best_bid = -bid_heap[0]
-                if order.order_type == OrderType.LIMIT and best_bid < order.price:
+                if order.order_type == OrderType.LIMIT and order.price is not None and best_bid < order.price:
                     break
 
                 level = bids[best_bid]
@@ -292,7 +291,7 @@ class MatchingEngine:
                         )
                     )
 
-    def _match_level(self, order: Order, level: PriceLevel, events: List[Event]) -> None:
+    def _match_level(self, order: Order, level: PriceLevel, events: list[Event]) -> None:
         """Match incoming order against orders resting at a specific price level in FIFO order."""
         orders_deque = level.orders
         while order.remaining_qty > 0 and orders_deque:
@@ -350,9 +349,9 @@ class MatchingEngine:
             level.orders.append(order)
             level.total_qty += order.remaining_qty
 
-    def cancel_order(self, order_id: str) -> List[Event]:
+    def cancel_order(self, order_id: str) -> list[Event]:
         """Cancel an active order in O(1) time without sequential deque scanning."""
-        events: List[Event] = []
+        events: list[Event] = []
         order = self.orders.get(order_id)
 
         if order is None or order.remaining_qty == 0:
@@ -372,6 +371,7 @@ class MatchingEngine:
 
         # Update price level aggregate
         price_levels = self.bids if order.side == Side.BUY else self.asks
+        assert order.price is not None
         level = price_levels.get(order.price)
         if level is not None:
             level.total_qty -= cancelled_qty
@@ -401,9 +401,9 @@ class MatchingEngine:
         )
         return events
 
-    def amend_order(self, order_id: str, new_price: int, new_qty: int) -> List[Event]:
+    def amend_order(self, order_id: str, new_price: int, new_qty: int) -> list[Event]:
         """Amend an active order's price and/or remaining quantity."""
-        events: List[Event] = []
+        events: list[Event] = []
 
         if not isinstance(new_price, int) or new_price <= 0 or not isinstance(new_qty, int) or new_qty <= 0:
             self._seq += 1
@@ -428,6 +428,7 @@ class MatchingEngine:
             )
             return events
 
+        assert order.price is not None
         old_price = order.price
         old_qty = order.remaining_qty
 

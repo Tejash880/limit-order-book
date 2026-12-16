@@ -1,6 +1,7 @@
 """Agent-based market simulation runner."""
 
 from __future__ import annotations
+
 import argparse
 import random
 import sys
@@ -11,9 +12,9 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from typing import Dict, List, Tuple
+
 from lob.engine import MatchingEngine
-from lob.models import Side, OrderType, TradeEvent
+from lob.models import OrderType, TradeEvent
 from sim.bots import BaseBot, MarketMaker, NoiseTrader, TrendFollower
 from sim.plots import plot_simulation_results
 
@@ -22,7 +23,7 @@ def run_simulation(
     num_steps: int = 5000,
     seed: int = 42,
     output_dir: Path = Path("sim/output"),
-) -> Tuple[MatchingEngine, Dict[str, BaseBot], List[Tuple[int, int]]]:
+) -> tuple[MatchingEngine, dict[str, BaseBot], list[tuple[int, int]]]:
     """Execute reproducible agent-based simulation."""
     rng = random.Random(seed)
     engine = MatchingEngine()
@@ -31,7 +32,7 @@ def run_simulation(
     noise = NoiseTrader("Noise", rng=random.Random(seed + 1))
     trend = TrendFollower("Trend", lookback=20)
 
-    bots: Dict[str, BaseBot] = {
+    bots: dict[str, BaseBot] = {
         "MM": mm,
         "Noise": noise,
         "Trend": trend,
@@ -41,7 +42,7 @@ def run_simulation(
         prefix = order_id.split("_")[0]
         return bots[prefix]
 
-    trade_history: List[Tuple[int, int]] = []
+    trade_history: list[tuple[int, int]] = []
     last_price = 100
 
     # Seed the book with initial market maker quotes
@@ -54,7 +55,7 @@ def run_simulation(
         ba = engine.best_ask
 
         # 1. Gather decisions from each bot in randomized sequence
-        turn_order = [mm, noise, trend]
+        turn_order: list[MarketMaker | NoiseTrader | TrendFollower] = [mm, noise, trend]
         rng.shuffle(turn_order)
 
         for bot in turn_order:
@@ -84,15 +85,15 @@ def run_simulation(
         # 2. Record periodic snapshot
         if step % 5 == 0:
             mark = last_price
-            for bot in bots.values():
-                bot.record_snapshot(step, mark)
+            for participant in bots.values():
+                participant.record_snapshot(step, mark)
 
     # 3. Generate charts
     plot_simulation_results(trade_history, bots, output_dir)
     return engine, bots, trade_history
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description="LOB Agent Simulator")
     parser.add_argument("--steps", type=int, default=5000, help="Simulation steps")
     parser.add_argument("--seed", type=int, default=42, help="Random seed")

@@ -7,15 +7,14 @@ Feeds identical deterministic operation streams to both engines and verifies:
 """
 
 import random
-import sys
 import time
-from typing import List, Tuple
-from lob.models import Side, OrderType, Event
-from lob.reference import ReferenceEngine
+
 from lob.engine import MatchingEngine
+from lob.models import Event, OrderType, Side
+from lob.reference import ReferenceEngine
 
 
-def assert_events_equal(fast_events: List[Event], ref_events: List[Event], op_desc: str) -> None:
+def assert_events_equal(fast_events: list[Event], ref_events: list[Event], op_desc: str) -> None:
     """Assert that two lists of events are strictly identical in data content."""
     assert len(fast_events) == len(ref_events), (
         f"Event count mismatch on [{op_desc}]: fast={len(fast_events)}, ref={len(ref_events)}\n"
@@ -27,13 +26,13 @@ def assert_events_equal(fast_events: List[Event], ref_events: List[Event], op_de
         )
 
 
-def run_differential_stream(num_ops: int, seed: int) -> Tuple[int, int]:
+def run_differential_stream(num_ops: int, seed: int) -> tuple[int, int]:
     """Execute a stream of operations on both engines and assert parity."""
     rng = random.Random(seed)
     fast_engine = MatchingEngine()
     ref_engine = ReferenceEngine()
 
-    active_order_ids: List[str] = []
+    active_order_ids: list[str] = []
     total_trades = 0
     order_idx = 0
 
@@ -120,7 +119,7 @@ def run_differential_stream(num_ops: int, seed: int) -> Tuple[int, int]:
     return num_ops, total_trades
 
 
-def test_differential_fast_vs_reference():
+def test_differential_fast_vs_reference() -> None:
     """Pytest test case for differential fuzzing across multiple seeds."""
     seeds = [42, 1337, 2026, 99999]
     ops_per_seed = 5000

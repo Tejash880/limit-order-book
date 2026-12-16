@@ -1,17 +1,19 @@
 """Visualization module for simulation results using Matplotlib."""
 
 from __future__ import annotations
+
 from pathlib import Path
-from typing import Dict, List, Tuple
+
 import matplotlib.pyplot as plt
+
 from sim.bots import BaseBot
 
 
 def plot_simulation_results(
-    trade_history: List[Tuple[int, int]],  # (step, trade_price)
-    bots: Dict[str, BaseBot],
+    trade_history: list[tuple[int, int]],  # (step, trade_price)
+    bots: dict[str, BaseBot],
     output_dir: Path,
-) -> Tuple[Path, Path, Path]:
+) -> tuple[Path, Path, Path]:
     """Generate and save the three required simulation charts.
 
     Returns:

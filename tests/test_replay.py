@@ -3,12 +3,13 @@
 import random
 import tempfile
 from pathlib import Path
+
 from lob.engine import MatchingEngine
 from lob.eventlog import EventLogger, EventReplayer, hash_events
-from lob.models import Side, OrderType
+from lob.models import OrderType, Side
 
 
-def test_event_logging_and_replay_determinism():
+def test_event_logging_and_replay_determinism() -> None:
     """Verify that replaying a JSONL command stream reproduces the identical event hash and state."""
     rng = random.Random(2026)
     engine1 = MatchingEngine()

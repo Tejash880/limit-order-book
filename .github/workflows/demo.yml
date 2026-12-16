@@ -1,0 +1,25 @@
+name: Demo checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - run: python -m pip install ".[demo,dev]" build mypy ruff pip-audit types-setuptools
+      - run: ruff check .
+      - run: mypy --strict --explicit-package-bases src sim tests bench qa setup.py
+      - run: python -m pytest tests -W error
+      - run: python -m pytest sim -W error
+      - run: python sim/check_terminal.py
+      - run: python qa/browser_test.py
+      - run: npm install --ignore-scripts --prefix "$RUNNER_TEMP/access" axe-core@4.14.1
+      - run: python qa/accessibility.py "$RUNNER_TEMP/access/node_modules/axe-core/axe.min.js"
+      - run: pip-audit --local
+      - run: python -m build --wheel
+      - run: python -m pip install --force-reinstall --no-deps dist/*.whl
+      - run: python -I -c "from trader_demo.demo_server import TERMINAL, main; assert callable(main) and 'Institutional Trader' in TERMINAL"

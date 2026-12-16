@@ -11,13 +11,30 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []
 
+[tool.setuptools]
+packages = ["lob", "trader_demo"]
+package-dir = {lob = "src/lob", trader_demo = "sim"}
+
+[tool.setuptools.package-data]
+trader_demo = ["orderbook_ui.html"]
+
+[project.scripts]
+institutional-trader = "trader_demo.demo_server:main"
+
 [project.optional-dependencies]
+demo = ["argon2-cffi==25.1.0"]
 dev = [
+    "selenium>=4.30",
     "pytest>=7.0.0",
     "hypothesis>=6.0.0",
+    "pillow>=13.0.0",
     "matplotlib>=3.7.0",
 ]
 
+[tool.mypy]
+mypy_path = ["src"]
+strict = true
+
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "sim"]
 pythonpath = ["src"]

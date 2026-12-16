@@ -1,561 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8"><!DOCTYPE html>
-<html lang="en">
-<head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Limit Order Book - MT5 Web Terminal</title>
-  <style>
-    * { box-sizing: border-box; }
-    body { background-color: #0b0e11; color: #d1d4dc; font-family: sans-serif; margin: 0; padding: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden; font-size: 12px; user-select: none; }
-    .mt-border { border-color: #2a2e39; }
-    header { height: 36px; background: #131722; border-bottom: 1px solid #2a2e39; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; }
-    .toolbar { height: 32px; background: #181c27; border-bottom: 1px solid #2a2e39; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; }
-    .main-area { flex: 1; display: flex; overflow: hidden; }
-    .left-panel { width: 320px; border-right: 1px solid #2a2e39; display: flex; flex-direction: column; background: #131722; }
-    .center-panel { flex: 1; display: flex; flex-direction: column; background: #0b0e11; position: relative; }
-    .bottom-panel { height: 180px; border-top: 1px solid #2a2e39; background: #131722; display: flex; flex-direction: column; }
-    button { cursor: pointer; border: 1px solid transparent; background: transparent; color: #9ca3af; padding: 2px 8px; border-radius: 4px; font-size: 11px; }
-    button:hover { color: #ffffff; }
-    select, input { background: #1e222d; color: #ffffff; border: 1px solid #2a2e39; border-radius: 4px; padding: 2px 6px; font-size: 11px; outline: none; }
-    select:hover, input:hover { border-color: #3b82f6; }
-    .flex { display: flex; }
-    .items-center { align-items: center; }
-    .justify-between { justify-content: space-between; }
-    .space-x-1 > * + * { margin-left: 4px; }
-    .space-x-2 > * + * { margin-left: 8px; }
-    .space-x-3 > * + * { margin-left: 12px; }
-    .font-bold { font-weight: bold; }
-    .font-mono { font-family: monospace; }
-    .text-emerald { color: #10b981; }
-    .text-rose { color: #ef4444; }
-    .text-blue { color: #3b82f6; }
-    .bg-emerald { background-color: #059669; color: white; }
-    .bg-rose { background-color: #e11d48; color: white; }
-    .divider { width: 1px; height: 16px; background: #374151; margin: 0 6px; }
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: #131722; }
-    ::-webkit-scrollbar-thumb { background: #2a2e39; border-radius: 3px; }
-  </style>
-</head>
-<body>
-
-  <!-- Top Navigation Header -->
-  <header>
-    <div class="flex items-center space-x-3">
-      <span class="font-bold text-blue" style="font-size: 14px;">MetaTrader 5 LOB</span>
-      <div class="divider"></div>
-      <div class="flex items-center">
-        <label style="color: #9ca3af; font-weight: 600; margin-right: 6px;">Symbol:</label>
-        <select id="symbol-select" onchange="onSymbolChange(this.value)">
-          <option value="BTCUSD" selected>BTCUSD</option>
-          <option value="ETHUSD">ETHUSD</option>
-          <option value="XAUUSD">XAUUSD</option>
-          <option value="EURUSD">EURUSD</option>
-          <option value="GBPUSD">GBPUSD</option>
-          <option value="USDJPY">USDJPY</option>
-          <option value="US500">US500</option>
-          <option value="NAS100">NAS100</option>
-        </select>
-      </div>
-    </div>
-    <div class="flex items-center space-x-3" style="color: #9ca3af; font-size: 11px;">
-      <span style="color: #34d399;">● Connected</span>
-      <span>Latency: <span class="font-mono" style="color: #fff;">12ms</span></span>
-    </div>
-  </header>
-
-  <!-- Toolbar / Secondary Ribbon -->
-  <div class="toolbar">
-    <div class="flex items-center space-x-2">
-      <span style="color: #9ca3af; font-weight: 500;">TF:</span>
-      <button style="background: #2563eb; color: #fff; font-weight: bold;">1s</button>
-      <button>5s</button>
-      <button>15s</button>
-
-      <div class="divider"></div>
-
-      <!-- Chart Style Toggles -->
-      <span style="color: #9ca3af; font-weight: 500;">Style:</span>
-      <div class="flex space-x-1">
-        <button onclick="setChartType('candles')" id="ct-candles" style="background: rgba(37,99,235,0.3); color: #60a5fa; border: 1px solid rgba(59,130,246,0.5); font-weight: bold;">Candles</button>
-        <button onclick="setChartType('area')" id="ct-area">Area</button>
-        <button onclick="setChartType('bars')" id="ct-bars">Bars</button>
-      </div>
-
-      <div class="divider"></div>
-
-      <!-- Indicators -->
-      <span style="color: #9ca3af; font-weight: 500;">Indicators:</span>
-      <div class="flex space-x-1">
-        <button onclick="toggleIndicator('ma')" id="btn-ma">MA(20)</button>
-        <button onclick="toggleIndicator('bb')" id="btn-bb">BB(20,2)</button>
-        <button onclick="toggleIndicator('rsi')" id="btn-rsi">RSI(14)</button>
-      </div>
-    </div>
-
-    <!-- Quick Trade buttons -->
-    <div class="flex items-center space-x-2">
-      <button onclick="openOrderModal('BUY')" class="bg-emerald" style="font-weight: bold; padding: 3px 12px;">BUY</button>
-      <button onclick="openOrderModal('SELL')" class="bg-rose" style="font-weight: bold; padding: 3px 12px;">SELL</button>
-    </div>
-  </div>
-
-  <!-- Main Layout -->
-  <div class="main-area">
-    <!-- Left Panel: Order Book & Depth -->
-    <div class="left-panel">
-      <!-- Symbol Header & Spread -->
-      <div style="padding: 8px; border-bottom: 1px solid #2a2e39; display: flex; justify-content: space-between; align-items: center; background: #181c27;">
-        <div>
-          <span id="active-symbol-badge" class="font-bold" style="color: #fff; font-size: 13px;">BTCUSD</span>
-          <span style="color: #9ca3af; font-size: 10px; display: block;">Limit Order Book</span>
-        </div>
-        <div style="text-align: right;">
-          <div style="font-size: 11px; color: #9ca3af;">Spread: <span id="spread-val" class="font-mono" style="color: #facc15;">0.40</span></div>
-          <div style="font-size: 10px; color: #6b7280;">Mid: <span id="mid-price-val" class="font-mono" style="color: #fff;">68420.00</span></div>
-        </div>
-      </div>
-
-      <!-- Orderbook Tables -->
-      <div style="flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: 4px;">
-        <!-- Asks (Sells) -->
-        <div style="flex: 1; overflow-y: auto;">
-          <div class="font-bold text-rose" style="font-size: 10px; padding: 2px; display: flex; justify-content: space-between; border-bottom: 1px solid rgba(225,29,72,0.3);">
-            <span>ASK (SELL)</span><span>SIZE</span><span>TOTAL</span>
-          </div>
-          <div id="asks-list" class="font-mono" style="font-size: 11px;"></div>
-        </div>
-
-        <!-- Current Price Divider -->
-        <div style="padding: 4px 8px; margin: 4px 0; background: #1e222d; border-radius: 4px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #2a2e39;">
-          <span id="last-price" class="font-bold text-emerald font-mono" style="font-size: 14px;">68420.00</span>
-          <span id="price-change" class="text-emerald font-mono" style="font-size: 11px;">+0.42%</span>
-        </div>
-
-        <!-- Bids (Buys) -->
-        <div style="flex: 1; overflow-y: auto;">
-          <div class="font-bold text-emerald" style="font-size: 10px; padding: 2px; display: flex; justify-content: space-between; border-bottom: 1px solid rgba(16,185,129,0.3);">
-            <span>BID (BUY)</span><span>SIZE</span><span>TOTAL</span>
-          </div>
-          <div id="bids-list" class="font-mono" style="font-size: 11px;"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Center Panel: Interactive Canvas Chart -->
-    <div class="center-panel">
-      <div id="chart-container" style="flex: 1; position: relative; width: 100%; height: 100%;">
-        <canvas id="chart-canvas" style="width: 100%; height: 100%; display: block;"></canvas>
-      </div>
-
-      <!-- Bottom Panel: Positions & Orders -->
-      <div class="bottom-panel">
-        <div style="display: flex; border-bottom: 1px solid #2a2e39; background: #181c27; color: #9ca3af;">
-          <button style="color: #fff; border-bottom: 2px solid #3b82f6; font-weight: 600; padding: 6px 12px; border-radius: 0;">Positions (0)</button>
-          <button style="padding: 6px 12px;">Pending Orders (0)</button>
-          <button style="padding: 6px 12px;">Trade History</button>
-        </div>
-        <div style="flex: 1; overflow: auto; padding: 4px;" class="font-mono">
-          <table style="width: 100%; text-align: left; border-collapse: collapse; font-size: 11px;">
-            <thead>
-              <tr style="color: #6b7280; border-bottom: 1px solid #2a2e39; font-size: 10px;">
-                <th style="padding: 4px;">Ticket</th>
-                <th style="padding: 4px;">Time</th>
-                <th style="padding: 4px;">Symbol</th>
-                <th style="padding: 4px;">Type</th>
-                <th style="padding: 4px;">Volume</th>
-                <th style="padding: 4px;">Price</th>
-                <th style="padding: 4px;">S/L</th>
-                <th style="padding: 4px;">T/P</th>
-                <th style="padding: 4px;">P/L</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr><td colspan="9" style="padding: 12px; text-align: center; color: #4b5563;">No open positions</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <script>
-    const SYMBOL_PRICES = {
-      'BTCUSD': 68420,
-      'ETHUSD': 2540,
-      'XAUUSD': 2745,
-      'EURUSD': 1.0845,
-      'GBPUSD': 1.2960,
-      'USDJPY': 152.85,
-      'US500': 5820,
-      'NAS100': 20380
-    };
-
-    let currentSymbol = 'BTCUSD';
-    let basePrice = SYMBOL_PRICES[currentSymbol];
-    let chartType = 'candles';
-    let indicators = { ma: false, bb: false, rsi: false };
-    let candles = [];
-
-    class OrderBookEngine {
-      constructor() {
-        this.bids = [];
-        this.asks = [];
-      }
-      seed(price) {
-        this.bids = [];
-        this.asks = [];
-        const step = price > 100 ? (price > 5000 ? 1.0 : 0.1) : 0.0001;
-        for (let i = 1; i <= 10; i++) {
-          const bp = price - i * step;
-          const ap = price + i * step;
-          this.bids.push({ price: bp, qty: Math.floor(Math.random() * 25 + 5) });
-          this.asks.push({ price: ap, qty: Math.floor(Math.random() * 25 + 5) });
-        }
-        this.bids.sort((a,b) => b.price - a.price);
-        this.asks.sort((a,b) => a.price - b.price);
-      }
-    }
-
-    const engine = new OrderBookEngine();
-
-    function initCandles(price) {
-      candles = [];
-      let p = price;
-      const step = price > 100 ? (price > 5000 ? 5.0 : 0.5) : 0.0005;
-      for (let i = 0; i < 60; i++) {
-        const change = (Math.random() - 0.49) * step * 2;
-        const open = p;
-        const close = open + change;
-        const high = Math.max(open, close) + Math.random() * step;
-        const low = Math.min(open, close) - Math.random() * step;
-        candles.push({ open, high, low, close });
-        p = close;
-      }
-    }
-
-    function initSeedBook(price) {
-      basePrice = price;
-      engine.seed(basePrice);
-    }
-
-    function onSymbolChange(sym) {
-      currentSymbol = sym;
-      basePrice = SYMBOL_PRICES[sym] || 100;
-      const badge = document.getElementById('active-symbol-badge');
-      if (badge) badge.innerText = sym;
-      initSeedBook(basePrice);
-      initCandles(basePrice);
-      renderAll();
-    }
-
-    function setChartType(type) {
-      chartType = type;
-      ['candles', 'area', 'bars'].forEach(t => {
-        const btn = document.getElementById('ct-' + t);
-        if (btn) {
-          if (t === type) {
-            btn.style.background = 'rgba(37,99,235,0.3)';
-            btn.style.color = '#60a5fa';
-            btn.style.border = '1px solid rgba(59,130,246,0.5)';
-            btn.style.fontWeight = 'bold';
-          } else {
-            btn.style.background = 'transparent';
-            btn.style.color = '#9ca3af';
-            btn.style.border = '1px solid transparent';
-            btn.style.fontWeight = 'normal';
-          }
-        }
-      });
-      drawChart();
-    }
-
-    function toggleIndicator(ind) {
-      indicators[ind] = !indicators[ind];
-      const btn = document.getElementById('btn-' + ind);
-      if (btn) {
-        if (indicators[ind]) {
-          if (ind === 'bb') {
-            btn.style.background = 'rgba(147,51,234,0.3)';
-            btn.style.color = '#c084fc';
-            btn.style.border = '1px solid rgba(168,85,247,0.5)';
-          } else if (ind === 'rsi') {
-            btn.style.background = 'rgba(234,88,12,0.3)';
-            btn.style.color = '#fb923c';
-            btn.style.border = '1px solid rgba(249,115,22,0.5)';
-          } else {
-            btn.style.background = 'rgba(37,99,235,0.3)';
-            btn.style.color = '#60a5fa';
-            btn.style.border = '1px solid rgba(59,130,246,0.5)';
-          }
-          btn.style.fontWeight = 'bold';
-        } else {
-          btn.style.background = 'transparent';
-          btn.style.color = '#9ca3af';
-          btn.style.border = '1px solid transparent';
-          btn.style.fontWeight = 'normal';
-        }
-      }
-      drawChart();
-    }
-
-    function drawChart() {
-      const canvas = document.getElementById('chart-canvas');
-      const container = document.getElementById('chart-container');
-      if (!canvas || !container) return;
-      canvas.width = container.clientWidth;
-      canvas.height = container.clientHeight;
-      const ctx = canvas.getContext('2d');
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-      if (candles.length === 0) return;
-
-      const rsiPanelHeight = indicators.rsi ? Math.floor(canvas.height * 0.25) : 0;
-      const mainHeight = canvas.height - rsiPanelHeight;
-
-      let minP = Infinity, maxP = -Infinity;
-      candles.forEach(c => {
-        if (c.low < minP) minP = c.low;
-        if (c.high > maxP) maxP = c.high;
-      });
-      const rangeP = (maxP - minP) || 1;
-      const pad = rangeP * 0.05;
-      const pMin = minP - pad;
-      const pMax = maxP + pad;
-
-      function toY(val) {
-        return mainHeight - ((val - pMin) / (pMax - pMin)) * (mainHeight - 30) - 15;
-      }
-
-      ctx.strokeStyle = '#1e222d';
-      ctx.lineWidth = 1;
-      for (let i = 1; i <= 4; i++) {
-        const y = (mainHeight / 5) * i;
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(canvas.width, y);
-        ctx.stroke();
-      }
-
-      const barWidth = Math.max(2, (canvas.width / candles.length) * 0.7);
-      const stepX = canvas.width / candles.length;
-
-      if (chartType === 'area') {
-        ctx.beginPath();
-        candles.forEach((c, i) => {
-          const x = i * stepX + stepX / 2;
-          const y = toY(c.close);
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        });
-        ctx.strokeStyle = '#3b82f6';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-
-        const grad = ctx.createLinearGradient(0, 0, 0, mainHeight);
-        grad.addColorStop(0, 'rgba(59, 130, 246, 0.3)');
-        grad.addColorStop(1, 'rgba(59, 130, 246, 0.0)');
-        ctx.lineTo((candles.length - 1) * stepX + stepX / 2, mainHeight);
-        ctx.lineTo(stepX / 2, mainHeight);
-        ctx.closePath();
-        ctx.fillStyle = grad;
-        ctx.fill();
-      } else if (chartType === 'bars') {
-        candles.forEach((c, i) => {
-          const x = i * stepX + stepX / 2;
-          const isUp = c.close >= c.open;
-          ctx.strokeStyle = isUp ? '#10b981' : '#ef4444';
-          ctx.lineWidth = 1.5;
-
-          ctx.beginPath();
-          ctx.moveTo(x, toY(c.high));
-          ctx.lineTo(x, toY(c.low));
-          ctx.stroke();
-
-          ctx.beginPath();
-          ctx.moveTo(x - barWidth / 2, toY(c.open));
-          ctx.lineTo(x, toY(c.open));
-          ctx.stroke();
-
-          ctx.beginPath();
-          ctx.moveTo(x, toY(c.close));
-          ctx.lineTo(x + barWidth / 2, toY(c.close));
-          ctx.stroke();
-        });
-      } else {
-        candles.forEach((c, i) => {
-          const x = i * stepX + stepX / 2;
-          const isUp = c.close >= c.open;
-          const color = isUp ? '#10b981' : '#ef4444';
-          ctx.strokeStyle = color;
-          ctx.fillStyle = color;
-          ctx.lineWidth = 1;
-
-          ctx.beginPath();
-          ctx.moveTo(x, toY(c.high));
-          ctx.lineTo(x, toY(c.low));
-          ctx.stroke();
-
-          const topY = toY(Math.max(c.open, c.close));
-          const botY = toY(Math.min(c.open, c.close));
-          const h = Math.max(2, botY - topY);
-          ctx.fillRect(x - barWidth / 2, topY, barWidth, h);
-        });
-      }
-
-      if (indicators.ma && candles.length >= 20) {
-        ctx.beginPath();
-        ctx.strokeStyle = '#3b82f6';
-        ctx.lineWidth = 1.5;
-        for (let i = 19; i < candles.length; i++) {
-          let sum = 0;
-          for (let k = i - 19; k <= i; k++) sum += candles[k].close;
-          const ma = sum / 20;
-          const x = i * stepX + stepX / 2;
-          const y = toY(ma);
-          if (i === 19) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-      }
-
-      if (indicators.bb && candles.length >= 20) {
-        const upperPts = [], lowerPts = [], midPts = [];
-        for (let i = 19; i < candles.length; i++) {
-          let sum = 0;
-          for (let k = i - 19; k <= i; k++) sum += candles[k].close;
-          const sma = sum / 20;
-          let variance = 0;
-          for (let k = i - 19; k <= i; k++) variance += Math.pow(candles[k].close - sma, 2);
-          const std = Math.sqrt(variance / 20);
-          const x = i * stepX + stepX / 2;
-          midPts.push({ x, y: toY(sma) });
-          upperPts.push({ x, y: toY(sma + 2 * std) });
-          lowerPts.push({ x, y: toY(sma - 2 * std) });
-        }
-
-        ctx.strokeStyle = '#a855f7';
-        ctx.lineWidth = 1.2;
-
-        ctx.beginPath();
-        upperPts.forEach((p, idx) => { if (idx === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
-        ctx.stroke();
-
-        ctx.beginPath();
-        lowerPts.forEach((p, idx) => { if (idx === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
-        ctx.stroke();
-
-        ctx.strokeStyle = '#c084fc';
-        ctx.setLineDash([3, 3]);
-        ctx.beginPath();
-        midPts.forEach((p, idx) => { if (idx === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-
-      if (indicators.rsi) {
-        const rsiY0 = mainHeight;
-        ctx.fillStyle = '#131722';
-        ctx.fillRect(0, rsiY0, canvas.width, rsiPanelHeight);
-
-        ctx.strokeStyle = '#2a2e39';
-        ctx.beginPath();
-        ctx.moveTo(0, rsiY0);
-        ctx.lineTo(canvas.width, rsiY0);
-        ctx.stroke();
-
-        const y70 = rsiY0 + rsiPanelHeight * 0.3;
-        const y30 = rsiY0 + rsiPanelHeight * 0.7;
-
-        ctx.strokeStyle = 'rgba(239, 68, 68, 0.4)';
-        ctx.beginPath(); ctx.moveTo(0, y70); ctx.lineTo(canvas.width, y70); ctx.stroke();
-        ctx.strokeStyle = 'rgba(16, 185, 129, 0.4)';
-        ctx.beginPath(); ctx.moveTo(0, y30); ctx.lineTo(canvas.width, y30); ctx.stroke();
-
-        let lastRSI = 50;
-        if (candles.length >= 15) {
-          ctx.beginPath();
-          ctx.strokeStyle = '#f97316';
-          ctx.lineWidth = 1.5;
-
-          for (let i = 14; i < candles.length; i++) {
-            let gains = 0, losses = 0;
-            for (let k = i - 13; k <= i; k++) {
-              const diff = candles[k].close - candles[k-1].close;
-              if (diff >= 0) gains += diff;
-              else losses -= diff;
-            }
-            const avgG = gains / 14;
-            const avgL = losses / 14;
-            const rs = avgL === 0 ? 100 : avgG / avgL;
-            const rsi = 100 - (100 / (1 + rs));
-            lastRSI = rsi;
-
-            const x = i * stepX + stepX / 2;
-            const y = rsiY0 + (1 - rsi / 100) * rsiPanelHeight;
-            if (i === 14) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          }
-          ctx.stroke();
-        }
-
-        ctx.fillStyle = '#f97316';
-        ctx.font = '10px monospace';
-        ctx.fillText(`RSI(14): ${lastRSI.toFixed(1)}`, 10, rsiY0 + 15);
-      }
-    }
-
-    function renderOrderBook() {
-      const asksDiv = document.getElementById('asks-list');
-      const bidsDiv = document.getElementById('bids-list');
-      if (!asksDiv || !bidsDiv) return;
-
-      const dec = basePrice > 100 ? 2 : 4;
-      let askHtml = '', bidHtml = '';
-      let askTot = 0, bidTot = 0;
-
-      engine.asks.slice(0, 8).reverse().forEach(a => {
-        askTot += a.qty;
-        askHtml += `<div style="display: flex; justify-content: space-between; padding: 2px 4px; color: #fca5a5;">
-          <span>${a.price.toFixed(dec)}</span><span>${a.qty}</span><span>${askTot}</span>
-        </div>`;
-      });
-
-      engine.bids.slice(0, 8).forEach(b => {
-        bidTot += b.qty;
-        bidHtml += `<div style="display: flex; justify-content: space-between; padding: 2px 4px; color: #6ee7b7;">
-          <span>${b.price.toFixed(dec)}</span><span>${b.qty}</span><span>${bidTot}</span>
-        </div>`;
-      });
-
-      asksDiv.innerHTML = askHtml;
-      bidsDiv.innerHTML = bidHtml;
-
-      const lastP = document.getElementById('last-price');
-      if (lastP) lastP.innerText = basePrice.toFixed(dec);
-      const midP = document.getElementById('mid-price-val');
-      if (midP) midP.innerText = basePrice.toFixed(dec);
-    }
-
-    function renderAll() {
-      renderOrderBook();
-      drawChart();
-    }
-
-    window.addEventListener('resize', drawChart);
-
-    initSeedBook(68420);
-    initCandles(68420);
-    renderAll();
-  </script>
-</body>
-</html>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MetaTrader 5 Web Terminal - LOB Engine</title>
-  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <title>Institutional Trader — Demo Terminal</title>
+  <style>*,::backdrop,:after,:before{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:#3b82f680;--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/*! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com*/*,:after,:before{box-sizing:border-box;border:0 solid #e5e7eb}:after,:before{--tw-content:""}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;-o-tab-size:4;tab-size:4;font-family:ui-sans-serif,system-ui,sans-serif,Apple Color Emoji,Segoe UI Emoji,Segoe UI Symbol,Noto Color Emoji;font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,Liberation Mono,Courier New,monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:initial}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:initial;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:initial}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0}fieldset,legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::-moz-placeholder,textarea::-moz-placeholder{opacity:1;color:#9ca3af}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.visible{visibility:visible}.fixed{position:fixed}.absolute{position:absolute}.relative{position:relative}.sticky{position:sticky}.inset-0{inset:0}.inset-y-0{top:0;bottom:0}.left-0{left:0}.left-3{left:.75rem}.right-0{right:0}.top-0{top:0}.top-3{top:.75rem}.z-10{z-index:10}.z-20{z-index:20}.z-50{z-index:50}.mx-2{margin-left:.5rem;margin-right:.5rem}.mb-1{margin-bottom:.25rem}.mr-2{margin-right:.5rem}.block{display:block}.flex{display:flex}.table{display:table}.grid{display:grid}.hidden{display:none}.h-2{height:.5rem}.h-4{height:1rem}.h-5{height:1.25rem}.h-52{height:13rem}.h-6{height:1.5rem}.h-7{height:1.75rem}.h-8{height:2rem}.h-9{height:2.25rem}.h-full{height:100%}.w-14{width:3.5rem}.w-2{width:.5rem}.w-5{width:1.25rem}.w-64{width:16rem}.w-96{width:24rem}.w-full{width:100%}.w-px{width:1px}.min-w-\[78px\]{min-width:78px}.flex-1{flex:1 1 0%}.flex-shrink-0{flex-shrink:0}@keyframes pulse{50%{opacity:.5}}.animate-pulse{animation:pulse 2s cubic-bezier(.4,0,.6,1) infinite}.cursor-pointer{cursor:pointer}.select-none{-webkit-user-select:none;-moz-user-select:none;user-select:none}.resize{resize:both}.grid-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}.grid-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}.flex-col{flex-direction:column}.items-center{align-items:center}.justify-end{justify-content:flex-end}.justify-center{justify-content:center}.justify-between{justify-content:space-between}.gap-1{gap:.25rem}.gap-1\.5{gap:.375rem}.gap-2{gap:.5rem}.space-x-1>:not([hidden])~:not([hidden]){--tw-space-x-reverse:0;margin-right:calc(.25rem*var(--tw-space-x-reverse));margin-left:calc(.25rem*(1 - var(--tw-space-x-reverse)))}.space-x-1\.5>:not([hidden])~:not([hidden]){--tw-space-x-reverse:0;margin-right:calc(.375rem*var(--tw-space-x-reverse));margin-left:calc(.375rem*(1 - var(--tw-space-x-reverse)))}.space-x-2>:not([hidden])~:not([hidden]){--tw-space-x-reverse:0;margin-right:calc(.5rem*var(--tw-space-x-reverse));margin-left:calc(.5rem*(1 - var(--tw-space-x-reverse)))}.space-x-3>:not([hidden])~:not([hidden]){--tw-space-x-reverse:0;margin-right:calc(.75rem*var(--tw-space-x-reverse));margin-left:calc(.75rem*(1 - var(--tw-space-x-reverse)))}.space-x-4>:not([hidden])~:not([hidden]){--tw-space-x-reverse:0;margin-right:calc(1rem*var(--tw-space-x-reverse));margin-left:calc(1rem*(1 - var(--tw-space-x-reverse)))}.space-x-6>:not([hidden])~:not([hidden]){--tw-space-x-reverse:0;margin-right:calc(1.5rem*var(--tw-space-x-reverse));margin-left:calc(1.5rem*(1 - var(--tw-space-x-reverse)))}.space-y-0\.5>:not([hidden])~:not([hidden]){--tw-space-y-reverse:0;margin-top:calc(.125rem*(1 - var(--tw-space-y-reverse)));margin-bottom:calc(.125rem*var(--tw-space-y-reverse))}.space-y-1>:not([hidden])~:not([hidden]){--tw-space-y-reverse:0;margin-top:calc(.25rem*(1 - var(--tw-space-y-reverse)));margin-bottom:calc(.25rem*var(--tw-space-y-reverse))}.space-y-3>:not([hidden])~:not([hidden]){--tw-space-y-reverse:0;margin-top:calc(.75rem*(1 - var(--tw-space-y-reverse)));margin-bottom:calc(.75rem*var(--tw-space-y-reverse))}.space-y-4>:not([hidden])~:not([hidden]){--tw-space-y-reverse:0;margin-top:calc(1rem*(1 - var(--tw-space-y-reverse)));margin-bottom:calc(1rem*var(--tw-space-y-reverse))}.divide-y>:not([hidden])~:not([hidden]){--tw-divide-y-reverse:0;border-top-width:calc(1px*(1 - var(--tw-divide-y-reverse)));border-bottom-width:calc(1px*var(--tw-divide-y-reverse))}.divide-gray-800>:not([hidden])~:not([hidden]){--tw-divide-opacity:1;border-color:rgb(31 41 55/var(--tw-divide-opacity,1))}.divide-gray-800\/40>:not([hidden])~:not([hidden]){border-color:#1f293766}.divide-gray-800\/60>:not([hidden])~:not([hidden]){border-color:#1f293799}.overflow-hidden{overflow:hidden}.overflow-y-auto{overflow-y:auto}.rounded{border-radius:.25rem}.rounded-full{border-radius:9999px}.rounded-lg{border-radius:.5rem}.rounded-xl{border-radius:.75rem}.rounded-l{border-top-left-radius:.25rem;border-bottom-left-radius:.25rem}.rounded-r{border-top-right-radius:.25rem;border-bottom-right-radius:.25rem}.border{border-width:1px}.border-y{border-top-width:1px}.border-b,.border-y{border-bottom-width:1px}.border-l{border-left-width:1px}.border-r{border-right-width:1px}.border-t{border-top-width:1px}.border-blue-500\/40{border-color:#3b82f666}.border-transparent{border-color:#0000}.bg-\[\#12161c\]{--tw-bg-opacity:1;background-color:rgb(18 22 28/var(--tw-bg-opacity,1))}.bg-\[\#151b24\]{--tw-bg-opacity:1;background-color:rgb(21 27 36/var(--tw-bg-opacity,1))}.bg-\[\#181f2a\]{--tw-bg-opacity:1;background-color:rgb(24 31 42/var(--tw-bg-opacity,1))}.bg-\[\#181f2a\]\/95{background-color:#181f2af2}.bg-\[\#1d2635\]{--tw-bg-opacity:1;background-color:rgb(29 38 53/var(--tw-bg-opacity,1))}.bg-amber-600{--tw-bg-opacity:1;background-color:rgb(217 119 6/var(--tw-bg-opacity,1))}.bg-black\/60{background-color:#0009}.bg-blue-600{--tw-bg-opacity:1;background-color:rgb(37 99 235/var(--tw-bg-opacity,1))}.bg-blue-900\/30{background-color:#1e3a8a4d}.bg-emerald-400{--tw-bg-opacity:1;background-color:rgb(52 211 153/var(--tw-bg-opacity,1))}.bg-emerald-700\/80{background-color:#047857cc}.bg-gray-700{--tw-bg-opacity:1;background-color:rgb(55 65 81/var(--tw-bg-opacity,1))}.bg-indigo-600{--tw-bg-opacity:1;background-color:rgb(79 70 229/var(--tw-bg-opacity,1))}.bg-red-600\/30{background-color:#dc26264d}.bg-red-700\/80{background-color:#b91c1ccc}.bg-transparent{background-color:initial}.p-0\.5{padding:.125rem}.p-1{padding:.25rem}.p-1\.5{padding:.375rem}.p-2{padding:.5rem}.p-4{padding:1rem}.px-1{padding-left:.25rem;padding-right:.25rem}.px-1\.5{padding-left:.375rem;padding-right:.375rem}.px-2{padding-left:.5rem;padding-right:.5rem}.px-2\.5{padding-left:.625rem;padding-right:.625rem}.px-3{padding-left:.75rem;padding-right:.75rem}.py-0\.5{padding-top:.125rem;padding-bottom:.125rem}.py-1{padding-top:.25rem;padding-bottom:.25rem}.py-1\.5{padding-top:.375rem;padding-bottom:.375rem}.py-2{padding-top:.5rem;padding-bottom:.5rem}.py-4{padding-top:1rem;padding-bottom:1rem}.pb-2{padding-bottom:.5rem}.pt-2{padding-top:.5rem}.text-left{text-align:left}.text-center{text-align:center}.text-right{text-align:right}.font-mono{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,Liberation Mono,Courier New,monospace}.text-\[10px\]{font-size:10px}.text-\[11px\]{font-size:11px}.text-\[9px\]{font-size:9px}.text-sm{font-size:.875rem;line-height:1.25rem}.text-xs{font-size:.75rem;line-height:1rem}.font-black{font-weight:900}.font-bold{font-weight:700}.font-medium{font-weight:500}.font-normal{font-weight:400}.font-semibold{font-weight:600}.uppercase{text-transform:uppercase}.italic{font-style:italic}.tracking-wide{letter-spacing:.025em}.text-blue-300{--tw-text-opacity:1;color:rgb(147 197 253/var(--tw-text-opacity,1))}.text-blue-400{--tw-text-opacity:1;color:rgb(96 165 250/var(--tw-text-opacity,1))}.text-emerald-400{--tw-text-opacity:1;color:rgb(52 211 153/var(--tw-text-opacity,1))}.text-gray-200{--tw-text-opacity:1;color:rgb(229 231 235/var(--tw-text-opacity,1))}.text-gray-300{--tw-text-opacity:1;color:rgb(209 213 219/var(--tw-text-opacity,1))}.text-gray-400{--tw-text-opacity:1;color:rgb(156 163 175/var(--tw-text-opacity,1))}.text-gray-500{--tw-text-opacity:1;color:rgb(107 114 128/var(--tw-text-opacity,1))}.text-green-200{--tw-text-opacity:1;color:rgb(187 247 208/var(--tw-text-opacity,1))}.text-indigo-400{--tw-text-opacity:1;color:rgb(129 140 248/var(--tw-text-opacity,1))}.text-red-200{--tw-text-opacity:1;color:rgb(254 202 202/var(--tw-text-opacity,1))}.text-red-400{--tw-text-opacity:1;color:rgb(248 113 113/var(--tw-text-opacity,1))}.text-white{--tw-text-opacity:1;color:rgb(255 255 255/var(--tw-text-opacity,1))}.text-yellow-400{--tw-text-opacity:1;color:rgb(250 204 21/var(--tw-text-opacity,1))}.shadow{--tw-shadow:0 1px 3px 0 #0000001a,0 1px 2px -1px #0000001a;--tw-shadow-colored:0 1px 3px 0 var(--tw-shadow-color),0 1px 2px -1px var(--tw-shadow-color)}.shadow,.shadow-2xl{box-shadow:var(--tw-ring-offset-shadow,0 0 #0000),var(--tw-ring-shadow,0 0 #0000),var(--tw-shadow)}.shadow-2xl{--tw-shadow:0 25px 50px -12px #00000040;--tw-shadow-colored:0 25px 50px -12px var(--tw-shadow-color)}.filter{filter:var(--tw-blur) var(--tw-brightness) var(--tw-contrast) var(--tw-grayscale) var(--tw-hue-rotate) var(--tw-invert) var(--tw-saturate) var(--tw-sepia) var(--tw-drop-shadow)}.backdrop-blur{--tw-backdrop-blur:blur(8px);-webkit-backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);backdrop-filter:var(--tw-backdrop-blur) var(--tw-backdrop-brightness) var(--tw-backdrop-contrast) var(--tw-backdrop-grayscale) var(--tw-backdrop-hue-rotate) var(--tw-backdrop-invert) var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia)}.transition{transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,-webkit-backdrop-filter;transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,backdrop-filter;transition-property:color,background-color,border-color,text-decoration-color,fill,stroke,opacity,box-shadow,transform,filter,backdrop-filter,-webkit-backdrop-filter;transition-timing-function:cubic-bezier(.4,0,.2,1);transition-duration:.15s}.hover\:bg-\[\#1f2837\]:hover{--tw-bg-opacity:1;background-color:rgb(31 40 55/var(--tw-bg-opacity,1))}.hover\:bg-amber-500:hover{--tw-bg-opacity:1;background-color:rgb(245 158 11/var(--tw-bg-opacity,1))}.hover\:bg-blue-500:hover{--tw-bg-opacity:1;background-color:rgb(59 130 246/var(--tw-bg-opacity,1))}.hover\:bg-emerald-500\/10:hover{background-color:#10b9811a}.hover\:bg-emerald-600:hover{--tw-bg-opacity:1;background-color:rgb(5 150 105/var(--tw-bg-opacity,1))}.hover\:bg-indigo-500:hover{--tw-bg-opacity:1;background-color:rgb(99 102 241/var(--tw-bg-opacity,1))}.hover\:bg-red-500\/10:hover{background-color:#ef44441a}.hover\:bg-red-600:hover{--tw-bg-opacity:1;background-color:rgb(220 38 38/var(--tw-bg-opacity,1))}.hover\:text-white:hover{--tw-text-opacity:1;color:rgb(255 255 255/var(--tw-text-opacity,1))}.focus\:outline-none:focus{outline:2px solid #0000;outline-offset:2px}.active\:scale-95:active{--tw-scale-x:.95;--tw-scale-y:.95;transform:translate(var(--tw-translate-x),var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}</style>
   <style>
     /* MetaTrader classic dark typography and layout */
     * { box-sizing: border-box; }
@@ -593,35 +42,202 @@
     }
     .dom-bid-bar { background: rgba(34, 197, 94, 0.18); }
     .dom-ask-bar { background: rgba(239, 68, 68, 0.18); }
+    .auth-screen { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #0b1020; padding: 16px; overflow: auto; }
+    .auth-screen.hidden { display: none; }
+    .auth-card { width: min(800px, 100%); background: #fff; color: #172033; box-shadow: 0 28px 80px #0008; }
+    .auth-title { background: #5b7bf0; color: white; padding: 14px 18px; font-weight: 700; font-size: 14px; }
+    .auth-layout { display: grid; grid-template-columns: 230px 1fr; min-height: 420px; }
+    .auth-nav { border-right: 1px solid #ddd; background: #fafafa; }
+    .auth-tab { display: block; width: 100%; text-align: left; padding: 17px; border-bottom: 1px solid #ddd; color: #34405a; font-size: 14px; }
+    .auth-tab.active { background: #eff4ff; color: #4265e8; }
+    .auth-main { padding: 24px; }
+    .auth-main h2 { font-size: 18px; margin: 0 0 20px; }
+    .auth-main label { display: block; margin: 10px 0 5px; font-size: 12px; }
+    .auth-main input, .auth-main select { width: 100%; padding: 10px; border: 1px solid #d8dce5; border-radius: 2px; background: white; color: #172033; font-size: 13px; }
+    .auth-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .auth-check { display: flex !important; align-items: center; gap: 8px; }
+    .auth-check input { width: auto; }
+    .auth-submit { background: #63ad55; color: white; padding: 10px 18px; font-size: 13px; float: right; margin-top: 12px; }
+    .auth-error { min-height: 18px; color: #bd2c2c; font-size: 12px; margin-top: 8px; }
+    .auth-note { color: #667085; font-size: 12px; margin-top: 20px; }
+    .auth-main .hidden { display: none; }
+    @media(max-width: 650px) { .auth-layout { grid-template-columns: 1fr; } .auth-nav { display: flex; } .auth-tab { width: 50%; } .auth-main { padding: 18px; } }
   </style>
-</head>
+<link rel="icon" href="data:,">
+<style>
+:focus-visible {outline:2px solid #448aff!important;outline-offset:1px}
+#account-label{display:inline-block;max-width:14ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
+#save-error{position:fixed;top:45px;left:10%;right:10%;background:#742432;color:white;z-index:200;padding:12px}
+#save-error button{text-decoration:underline}
+.auth-card,.auth-main,.auth-row>*{min-width:0}
+.auth-screen{align-items:safe center}
+@media(max-width:1100px){
+body{overflow:auto}
+body>div:not(.auth-screen):not(#order-modal):not(#save-error),header,footer{overflow:auto;flex-shrink:0;white-space:nowrap}
+header,footer{gap:1rem}
+body .w-64{width:190px}
+#chart-wrapper{min-width:320px;min-height:240px}
+body>div:has(#chart-wrapper){min-height:320px}
+}
+@media(max-width:500px){.auth-row{grid-template-columns:1fr}.auth-tab{padding:10px}.auth-main{padding:12px}}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #60a5fa!important;outline-offset:2px}
+#order-modal{overflow:auto;align-items:safe center}
+#account-label{overflow-wrap:anywhere;white-space:normal}
+@media(max-width:1100px){
+header.h-9,header div,footer.h-6,footer div,body>div:has(.tf-btn),body>div:has(.tf-btn) div,body>div.h-52>div:first-child{flex-wrap:wrap;height:auto;gap:5px;white-space:normal}
+header.h-9,footer.h-6,body>div:has(.tf-btn){padding:8px}
+header>div,footer>div{max-width:100%}
+header>div:first-child>div:nth-child(2){display:none}
+header div>*+*,footer div>*+*{margin-left:0!important}
+header>div:last-child{flex:1 1 100%}
+header button{min-height:38px}
+body>div:has(#chart-wrapper){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:none;overflow:visible}
+body>div:has(#chart-wrapper)>div:has(#chart-wrapper){grid-column:1/-1;grid-row:1;height:350px}
+body .w-64{width:100%;height:300px;overflow:auto}
+#chart-wrapper{min-width:0}
+body>div.h-52{height:265px}
+button{min-height:32px}
+}
+@media(max-width:550px){
+body>div:has(#chart-wrapper){grid-template-columns:minmax(0,1fr)}
+body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;align-self:center}
+}
+.auth-title{background:#3454bc}
+.auth-tab.active,.recovery-link{color:#2549b3}
+.recovery-link{font-size:13px;text-decoration:underline;padding:12px 0}
+.auth-submit{background:#24743c}
+.auth-main input,.auth-main select{border-color:#798393}
+.auth-main input:focus-visible,.auth-main button:focus-visible,.auth-tab:focus-visible{outline-color:#1746c0!important}
+.auth-main,.auth-main form,.auth-layout,.auth-card{min-width:0}
+.auth-main form{display:flow-root}
+.auth-main form.hidden{display:none}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+[tabindex="0"]:focus-visible{outline:2px solid #93c5fd;outline-offset:-3px}
+.btn-sell span,.btn-buy span{color:white}
+.auth-main .auth-error{overflow-wrap:anywhere}
+.backup-dialog{margin:auto;border:0;border-radius:10px;padding:22px;background:white;color:#172033;width:min(420px,94vw);font-size:14px}
+.backup-dialog::backdrop{background:#061020bb}
+.backup-dialog input{display:block;user-select:text;font:13px monospace;border:1px solid #798393;padding:8px;width:100%;margin:14px 0}
+.backup-dialog button{margin-top:14px;background:#2549b3;color:white;border-radius:6px;padding:9px 16px}
+.instrument{border:1px solid #475976;border-radius:5px;color:#dbeafe;background:#152440;font:bold 12px monospace;padding:3px 6px;cursor:pointer}
+    #market-watch-body tr{cursor:pointer}
+    #market-watch-body tr:hover{background:#202c41}
+    #market-watch-body tr.selected{background:#17335b;box-shadow:inset 3px 0 #60a5fa}
+    #market-watch-body button{display:block;width:100%;text-align:left;font-weight:700;padding:3px 0}
+    #market-watch-body button[aria-pressed=true]{color:#93c5fd}
+    #market-watch-body button:focus-visible,.instrument:focus-visible{outline:2px solid #93c5fd}
+    .instrument{max-width:118px}
+    .finder{display:grid;gap:6px;padding:7px;background:#151b24;border-bottom:1px solid #334155}
+    .finder input,.finder select{width:100%;min-width:0;padding:6px 7px;color:#f1f5f9;background:#101722;border:1px solid #46566e;border-radius:4px;font:12px system-ui}
+    .finder input::placeholder{color:#adc1da}
+    .watch-panel{min-width:0}
+    .watch-panel table{table-layout:fixed}
+    .watch-panel th:first-child{width:39%}
+    #market-watch-body td{padding:4px;font-size:11px;overflow-wrap:anywhere}
+    #market-watch-body button{overflow-wrap:anywhere;line-height:1.3}
+    #market-watch-body small{display:block;font:10px/1.35 system-ui;color:#b3c2d9;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+    #market-watch-body tr[hidden],#no-markets[hidden]{display:none}
+    #no-markets{color:#cbd5e1;padding:10px;white-space:normal}
+    #market-caption,#order-caption{font:11px/1.4 system-ui;color:#bdcde3;white-space:normal;overflow-wrap:anywhere}
+    #market-caption{padding:5px 9px;border-top:1px solid #334155}
+    #chart-canvas{position:absolute;inset:0}
+    #chart-wrapper{min-height:0;contain:size}
+    #market-caption{flex:none}
+    .watch-panel .watch-scroll{min-height:105px}
+    .watch-panel{overflow:auto}
+    #modal-sym{max-width:105px}
+    #oct-bid-price,#oct-ask-price{font-size:11px}
+    #dom-asks>div,#dom-bids>div{grid-template-columns:28% 44% 28%}
+    @media(max-width:1100px){.instrument{min-height:34px}body .watch-panel{height:400px}}
+    @media(min-width:551px) and (max-width:1100px){body .watch-panel+div+div{height:400px}}
+    @media(max-width:400px){#order-modal>div{min-width:0;width:100%}#modal-sym{max-width:95px}}
+  </style></head>
 <body class="select-none text-xs">
 
+  <div id="auth-screen" class="auth-screen" role="region" aria-label="Demo account access">
+    <div class="auth-card">
+      <div class="auth-title">Trading accounts: Institutional Trader</div>
+      <div class="auth-layout">
+        <nav class="auth-nav" aria-label="Account options">
+          <button id="auth-login-tab" class="auth-tab active" data-action="showAuthTab-login">🔗 &nbsp; Connect to account</button>
+          <button id="auth-register-tab" class="auth-tab" data-action="showAuthTab-register">♧ &nbsp; Open Demo account</button>
+        </nav>
+        <main class="auth-main">
+          <form id="login-form" data-action="submitLogin">
+            <h2>Connect to account</h2>
+            <label for="login-email">Email</label><input id="login-email" type="email" autocomplete="username" required placeholder="Enter email">
+            <label for="login-password">Password</label><input id="login-password" type="password" autocomplete="current-password" required placeholder="Enter password">
+            <button type="button" id="forgot-link" class="recovery-link">Forgot password?</button>
+            <p class="auth-note">Server: Institutional Trader Demo</p>
+            <p class="auth-error" id="login-error" role="alert"></p>
+            <button class="auth-submit" type="submit">Connect to account</button>
+          </form>
+          <form id="forgot-form" class="hidden">
+            <h2>Recover your account</h2>
+            <label for="forgot-email">Account email</label>
+            <input id="forgot-email" required type="email" autocomplete="username" maxlength="254">
+            <p class="auth-note">Enter the email you used to open your demo account.</p>
+            <p role="alert" id="forgot-error" class="auth-error"></p>
+            <button class="auth-submit" type="submit">Send recovery code</button>
+            <button type="button" class="recovery-link" id="have-code">I already have a code</button>
+          </form>
+          <form id="reset-form" class="hidden">
+            <h2>Set a new password</h2>
+            <p class="auth-note" role="status" id="reset-note">Enter your recovery code within 15 minutes.</p>
+            <label for="reset-code">Recovery code</label>
+            <input id="reset-code" autocomplete="one-time-code" required pattern="[a-fA-F0-9]{32}" maxlength="32" spellcheck="false" autocapitalize="none">
+            <label for="reset-password">New password (10+ characters)</label>
+            <input type="password" id="reset-password" autocomplete="new-password" required minlength="10" maxlength="200">
+            <label for="reset-confirm">Confirm new password</label>
+            <input type="password" id="reset-confirm" autocomplete="new-password" required minlength="10" maxlength="200">
+            <p class="auth-error" role="alert" id="reset-error"></p>
+            <button class="auth-submit" type="submit">Reset password</button>
+            <button type="button" class="recovery-link" id="new-code">Request another code</button>
+          </form>
+          <form id="register-form" class="hidden" data-action="submitRegister">
+            <h2>Open Demo account</h2>
+            <div class="auth-row"><div><label for="reg-first">First name</label><input id="reg-first" required maxlength="80" autocomplete="given-name"></div><div><label for="reg-last">Last name</label><input id="reg-last" required maxlength="80" autocomplete="family-name"></div></div>
+            <label for="reg-email">Email</label><input id="reg-email" type="email" required autocomplete="username">
+            <div class="auth-row"><div><label for="reg-password">Password (10+ characters)</label><input id="reg-password" type="password" required minlength="10" maxlength="200" autocomplete="new-password"></div><div><label for="reg-phone">Mobile phone (optional)</label><input id="reg-phone" type="tel" maxlength="40" autocomplete="tel"></div></div>
+            <label class="auth-check"><input id="reg-hedge" type="checkbox" checked disabled> Separate positions (hedging)</label>
+            <label for="reg-type">Account type</label><select id="reg-type"><option value="Forex Hedged USD">Multi-asset demo · USD</option></select>
+            <div class="auth-row"><div><label for="reg-deposit">Demo deposit (USD)</label><input id="reg-deposit" type="number" min="1000" max="1000000" step="1" value="10000" required></div><div><label for="reg-leverage">Leverage</label><select id="reg-leverage"><option value="10">1:10</option><option value="25">1:25</option><option value="50">1:50</option><option value="100" selected>1:100</option></select></div></div>
+            <label class="auth-check"><input id="reg-agree" type="checkbox" required> I understand this is simulated trading with no real funds or withdrawals.</label>
+            <p class="auth-error" id="register-error" role="alert"></p>
+            <button class="auth-submit" type="submit">Open Demo account</button>
+          </form>
+        </main>
+      </div>
+    </div>
+  </div>
+
+  <div id="save-error" hidden role="alert"><span></span> <button hidden id="retry-logout">Retry sign out</button> <button hidden id="retry-save">Retry save</button> <button data-action="location.reload">Reload saved account</button></div>
   <!-- 1. MT5 Top Navigation Bar -->
   <header class="h-9 bg-[#181f2a] border-b mt-border flex items-center justify-between px-3 text-xs">
     <div class="flex items-center space-x-4">
       <div class="flex items-center space-x-1.5 font-bold text-white tracking-wide">
-        <span class="w-5 h-5 rounded bg-blue-600 flex items-center justify-center text-[11px] font-black shadow">MT</span>
-        <span class="text-sm font-semibold">MetaTrader <span class="text-blue-400">5</span> Web</span>
+        <span class="w-5 h-5 rounded bg-blue-600 flex items-center justify-center text-[11px] font-black shadow">IT</span>
+        <span class="text-sm font-semibold">Institutional <span class="text-blue-400">Trader</span> Demo</span>
       </div>
       <div class="h-4 w-px bg-gray-700"></div>
       <div class="flex items-center space-x-3 text-gray-400 text-[11px]">
-        <span>Account: <b class="text-gray-200">#880291 (Demo)</b></span>
-        <span>Leverage: <b class="text-gray-200">1:100</b></span>
-        <span>Server: <b class="text-emerald-400">LOB-PROD-01</b></span>
+        <span>Account: <b id="account-label" class="text-gray-200">Demo</b></span>
+        <span>Leverage: <b id="leverage-label" class="text-gray-200">1:100</b></span>
+        <span>Server: <b class="text-emerald-400">Institutional Trader Demo</b></span>
       </div>
     </div>
 
     <!-- Quick Action / Bot Automation Toggle -->
     <div class="flex items-center space-x-2">
+      <button data-action="logout" class="px-2.5 py-1 rounded bg-gray-700 text-white">Sign out</button>
       <div class="flex items-center space-x-1.5 px-2 py-0.5 rounded bg-[#12161c] border mt-border text-[11px]">
         <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-        <span class="text-gray-300">Ping: <span class="text-emerald-400 font-mono">1.2 ms</span></span>
+        <span class="text-gray-300"><span role="status" id="sync">Saved</span></span>
       </div>
       <button id="btn-toggle-algo" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-medium flex items-center gap-1 shadow">
-        <span id="algo-icon">▶</span> <span id="algo-text">Auto Trading (Algo)</span>
+        <span id="algo-icon">▶</span> <span id="algo-text">Start simulated market</span>
       </button>
-      <button onclick="openOrderModal()" class="px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white font-medium shadow">
+      <button data-action="openOrderModal" class="px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white font-medium shadow">
         + New Order (F9)
       </button>
     </div>
@@ -632,27 +248,28 @@
     <!-- Timeframe switchers -->
     <div class="flex items-center space-x-1">
       <span class="text-[11px] font-bold text-gray-400 mr-2 flex items-center gap-1">
-        <span class="text-blue-400">⚡</span> <span id="active-symbol-badge">BTCUSD</span>
+        <span class="text-blue-400">⚡</span> <select class="instrument" id="active-symbol-badge" aria-label="Chart instrument"></select>
       </span>
       <div class="flex bg-[#12161c] rounded p-0.5 border mt-border">
-        <button onclick="setTimeframe('1s')" class="tf-btn px-2 py-0.5 rounded text-[11px] font-medium text-blue-400 bg-[#181f2a]">1s</button>
-        <button onclick="setTimeframe('5s')" class="tf-btn px-2 py-0.5 rounded text-[11px] font-medium text-gray-400 hover:text-white">5s</button>
-        <button onclick="setTimeframe('15s')" class="tf-btn px-2 py-0.5 rounded text-[11px] font-medium text-gray-400 hover:text-white">15s</button>
-        <button onclick="setTimeframe('1m')" class="tf-btn px-2 py-0.5 rounded text-[11px] font-medium text-gray-400 hover:text-white">1m</button>
+        <button data-action="setTimeframe-1s" class="tf-btn px-2 py-0.5 rounded text-[11px] font-medium text-blue-400 bg-[#181f2a]">1s</button>
+        <button data-action="setTimeframe-5s" class="tf-btn px-2 py-0.5 rounded text-[11px] font-medium text-gray-400 hover:text-white">5s</button>
+        <button data-action="setTimeframe-15s" class="tf-btn px-2 py-0.5 rounded text-[11px] font-medium text-gray-400 hover:text-white">15s</button>
+        <button data-action="setTimeframe-1m" class="tf-btn px-2 py-0.5 rounded text-[11px] font-medium text-gray-400 hover:text-white">1m</button>
       </div>
+      <select class="instrument" id="chart-timeframe" aria-label="Chart timeframe" title="Chart timeframe · UTC"></select>
 
       <div class="h-4 w-px bg-gray-700 mx-2"></div>
 
       <!-- Chart Types -->
       <div class="flex space-x-1 text-gray-400">
-        <button onclick="setChartType('candle')" id="ct-candle" class="px-2 py-0.5 rounded bg-[#181f2a] text-blue-400 border mt-border">🕯️ Candles</button>
-        <button onclick="setChartType('line')" id="ct-line" class="px-2 py-0.5 rounded hover:text-white border border-transparent">📈 Line</button>
+        <button data-action="setChartType-candle" id="ct-candle" class="px-2 py-0.5 rounded bg-[#181f2a] text-blue-400 border mt-border">🕯️ Candles</button>
+        <button data-action="setChartType-line" id="ct-line" class="px-2 py-0.5 rounded hover:text-white border border-transparent">📈 Line</button>
       </div>
 
       <div class="h-4 w-px bg-gray-700 mx-2"></div>
 
       <!-- Indicators -->
-      <button onclick="toggleIndicator('ma')" id="btn-ma" class="px-2 py-0.5 rounded bg-blue-900/30 text-blue-300 border border-blue-500/40 text-[11px]">
+      <button data-action="toggleIndicator-ma" id="btn-ma" class="px-2 py-0.5 rounded bg-blue-900/30 text-blue-300 border border-blue-500/40 text-[11px]">
         MA (20)
       </button>
     </div>
@@ -660,8 +277,8 @@
     <!-- Right toolbar metrics -->
     <div class="flex items-center space-x-4 text-[11px] font-mono">
       <span>Spread: <b id="bar-spread" class="text-yellow-400">0.00</b></span>
-      <span>24h High: <b id="bar-high" class="text-emerald-400">--</b></span>
-      <span>24h Low: <b id="bar-low" class="text-red-400">--</b></span>
+      <span>Session high: <b id="bar-high" class="text-emerald-400">--</b></span>
+      <span>Session low: <b id="bar-low" class="text-red-400">--</b></span>
     </div>
   </div>
 
@@ -669,13 +286,17 @@
   <div class="flex-1 flex overflow-hidden">
 
     <!-- Left: Market Watch / Symbols (220px) -->
-    <div class="w-64 border-r mt-border bg-[#151b24] flex flex-col flex-shrink-0">
+    <div class="watch-panel w-64 border-r mt-border bg-[#151b24] flex flex-col flex-shrink-0">
       <div class="h-7 bg-[#181f2a] px-2.5 flex items-center justify-between border-b mt-border font-semibold text-gray-300">
         <span>Market Watch</span>
-        <span class="text-[10px] text-gray-400 font-normal">Symbols (6)</span>
+        <span id="market-count" class="text-[10px] text-gray-400 font-normal" role="status"></span>
       </div>
 
-      <div class="flex-1 overflow-y-auto">
+      <div class="finder">
+        <input type="search" id="market-search" placeholder="Search symbol, name or country" aria-label="Find an instrument" autocomplete="off">
+        <select id="market-group" aria-label="Asset class"><option value="">All markets</option></select>
+      </div>
+      <div tabindex="0" role="region" aria-label="Market watch" class="watch-scroll flex-1 overflow-y-auto">
         <table class="w-full text-[11px] text-left">
           <thead class="bg-[#181f2a] text-gray-400 sticky top-0 border-b mt-border font-medium">
             <tr>
@@ -688,6 +309,7 @@
             <!-- Populated dynamically -->
           </tbody>
         </table>
+        <p id="no-markets" hidden>No matches. Try a different name or choose All markets.</p>
       </div>
 
       <!-- Quick Ticker Details -->
@@ -699,7 +321,7 @@
           <span>Executed Trades:</span> <span id="info-trades" class="text-gray-200 font-mono">0</span>
         </div>
         <div class="flex justify-between text-gray-400">
-          <span>24h Volume:</span> <span id="info-volume" class="text-emerald-400 font-mono">0 lots</span>
+          <span>Session volume:</span> <span id="info-volume" class="text-emerald-400 font-mono">0 lots</span>
         </div>
       </div>
     </div>
@@ -710,46 +332,47 @@
       <!-- One-Click Trading Floating Panel (Top-Left of chart) -->
       <div class="absolute top-3 left-3 z-20 flex items-center rounded-lg bg-[#181f2a]/95 border mt-border p-1.5 shadow-2xl backdrop-blur">
         <!-- Sell Box -->
-        <button onclick="quickTrade('SELL')" class="btn-sell text-white px-3 py-1.5 rounded-l text-left min-w-[78px] transition active:scale-95 shadow">
+        <button data-action="quickTrade-SELL" class="btn-sell text-white px-3 py-1.5 rounded-l text-left min-w-[78px] transition active:scale-95 shadow">
           <span class="block text-[10px] uppercase font-bold text-red-200">SELL</span>
           <span id="oct-bid-price" class="font-mono text-xs font-black block">68418</span>
         </button>
 
         <!-- Volume Stepper -->
         <div class="px-2 bg-[#12161c] border-y mt-border flex flex-col items-center justify-center py-1">
-          <input id="oct-lot" type="number" step="0.1" min="0.01" value="1.00" class="w-14 bg-transparent text-center font-mono text-xs text-white font-bold focus:outline-none">
+          <input id="oct-lot" aria-label="Quick trade lots" type="number" step="0.1" min="0.1" max="1000" value="1.00" class="w-14 bg-transparent text-center font-mono text-xs text-white font-bold focus:outline-none">
           <span class="text-[9px] text-gray-400 uppercase font-semibold">Lots</span>
         </div>
 
         <!-- Buy Box -->
-        <button onclick="quickTrade('BUY')" class="btn-buy text-white px-3 py-1.5 rounded-r text-right min-w-[78px] transition active:scale-95 shadow">
-          <span class="block text-[10px] uppercase font-bold text-green-200">BUY</span>
+        <button data-action="quickTrade-BUY" class="btn-buy text-white px-3 py-1.5 rounded-r text-right min-w-[78px] transition active:scale-95 shadow">
+          <span class="block text-[10px] uppercase font-bold text-white">BUY</span>
           <span id="oct-ask-price" class="font-mono text-xs font-black block">68422</span>
         </button>
       </div>
 
       <!-- Main HTML5 Canvas Chart -->
       <div class="flex-1 relative w-full h-full" id="chart-wrapper">
-        <canvas id="chart-canvas" class="w-full h-full block"></canvas>
+        <canvas id="chart-canvas" role="img" aria-label="Simulated BTCUSD prices" class="w-full h-full block"></canvas>
       </div>
+      <div id="market-caption" role="status"></div>
     </div>
 
     <!-- Right: Depth of Market (DOM) / Order Book Ladder (250px) -->
     <div class="w-64 border-l mt-border bg-[#151b24] flex flex-col flex-shrink-0">
       <div class="h-7 bg-[#181f2a] px-2.5 flex items-center justify-between border-b mt-border font-semibold text-gray-300">
-        <span>Depth of Market (DOM)</span>
-        <span class="text-[10px] text-blue-400 font-mono">L2 Depth</span>
+        <span>Depth of Market</span>
+        <span class="text-[10px] text-blue-400 font-mono" id="depth-symbol">BTCUSD</span>
       </div>
 
       <!-- DOM Column Headers -->
       <div class="grid grid-cols-3 bg-[#181f2a] text-gray-400 px-2 py-1 border-b mt-border font-medium text-[10px]">
-        <div>Bid Qty</div>
+        <div>Bid lots</div>
         <div class="text-center">Price</div>
-        <div class="text-right">Ask Qty</div>
+        <div class="text-right">Ask lots</div>
       </div>
 
       <!-- Asks Ladder (Red) -->
-      <div id="dom-asks" class="flex-1 overflow-y-auto flex flex-col justify-end divide-y divide-gray-800/40 text-[11px] font-mono">
+      <div id="dom-asks" tabindex="0" role="region" aria-label="Order book asks" class="flex-1 overflow-y-auto flex flex-col justify-end divide-y divide-gray-800/40 text-[11px] font-mono">
         <!-- Rendered dynamically -->
       </div>
 
@@ -760,16 +383,16 @@
       </div>
 
       <!-- Bids Ladder (Green) -->
-      <div id="dom-bids" class="flex-1 overflow-y-auto divide-y divide-gray-800/40 text-[11px] font-mono">
+      <div id="dom-bids" tabindex="0" role="region" aria-label="Order book bids" class="flex-1 overflow-y-auto divide-y divide-gray-800/40 text-[11px] font-mono">
         <!-- Rendered dynamically -->
       </div>
 
       <!-- DOM Bottom Quick Actions -->
       <div class="p-2 border-t mt-border bg-[#181f2a] grid grid-cols-2 gap-1.5">
-        <button onclick="quickLimitFromDOM('BUY')" class="py-1 rounded bg-emerald-700/80 hover:bg-emerald-600 text-white font-semibold text-[11px]">
+        <button data-action="quickLimitFromDOM-BUY" class="py-1 rounded bg-emerald-700/80 hover:bg-emerald-600 text-white font-semibold text-[11px]">
           Buy Limit
         </button>
-        <button onclick="quickLimitFromDOM('SELL')" class="py-1 rounded bg-red-700/80 hover:bg-red-600 text-white font-semibold text-[11px]">
+        <button data-action="quickLimitFromDOM-SELL" class="py-1 rounded bg-red-700/80 hover:bg-red-600 text-white font-semibold text-[11px]">
           Sell Limit
         </button>
       </div>
@@ -780,29 +403,29 @@
   <div class="h-52 border-t mt-border bg-[#181f2a] flex flex-col flex-shrink-0">
     <!-- Tabs Header -->
     <div class="h-7 bg-[#151b24] border-b mt-border flex items-center px-2 space-x-1">
-      <button onclick="setBottomTab('trade')" id="tab-btn-trade" class="tab-active px-3 py-1 font-medium text-[11px]">
+      <button data-action="setBottomTab-trade" id="tab-btn-trade" class="tab-active px-3 py-1 font-medium text-[11px]">
         Trade (<span id="open-positions-count">0</span>)
       </button>
-      <button onclick="setBottomTab('orders')" id="tab-btn-orders" class="px-3 py-1 font-medium text-[11px] text-gray-400 hover:text-white">
+      <button data-action="setBottomTab-orders" id="tab-btn-orders" class="px-3 py-1 font-medium text-[11px] text-gray-400 hover:text-white">
         Pending Orders (<span id="pending-orders-count">0</span>)
       </button>
-      <button onclick="setBottomTab('history')" id="tab-btn-history" class="px-3 py-1 font-medium text-[11px] text-gray-400 hover:text-white">
+      <button data-action="setBottomTab-history" id="tab-btn-history" class="px-3 py-1 font-medium text-[11px] text-gray-400 hover:text-white">
         History (<span id="history-trades-count">0</span>)
       </button>
-      <button onclick="setBottomTab('journal')" id="tab-btn-journal" class="px-3 py-1 font-medium text-[11px] text-gray-400 hover:text-white">
+      <button data-action="setBottomTab-journal" id="tab-btn-journal" class="px-3 py-1 font-medium text-[11px] text-gray-400 hover:text-white">
         Journal / LOB Events
       </button>
     </div>
 
     <!-- Tab Contents Container -->
-    <div class="flex-1 overflow-y-auto p-1 font-mono text-[11px]">
+    <div tabindex="0" role="region" aria-label="Account activity" class="flex-1 overflow-y-auto p-1 font-mono text-[11px]">
 
       <!-- TAB 1: Open Positions -->
       <div id="tab-content-trade" class="block">
         <table class="w-full text-left">
           <thead class="bg-[#12161c] text-gray-400 sticky top-0 border-b mt-border">
             <tr>
-              <th class="py-1 px-2">Ticket</th>
+              <th class="py-1 px-2">Ticket / Symbol</th>
               <th class="py-1 px-2">Time</th>
               <th class="py-1 px-2">Type</th>
               <th class="py-1 px-2">Volume</th>
@@ -825,7 +448,7 @@
         <table class="w-full text-left">
           <thead class="bg-[#12161c] text-gray-400 sticky top-0 border-b mt-border">
             <tr>
-              <th class="py-1 px-2">Ticket</th>
+              <th class="py-1 px-2">Ticket / Symbol</th>
               <th class="py-1 px-2">Type</th>
               <th class="py-1 px-2">Volume</th>
               <th class="py-1 px-2">Limit Price</th>
@@ -844,7 +467,7 @@
         <table class="w-full text-left">
           <thead class="bg-[#12161c] text-gray-400 sticky top-0 border-b mt-border">
             <tr>
-              <th class="py-1 px-2">Ticket</th>
+              <th class="py-1 px-2">Ticket / Symbol</th>
               <th class="py-1 px-2">Close Time</th>
               <th class="py-1 px-2">Type</th>
               <th class="py-1 px-2">Volume</th>
@@ -867,7 +490,7 @@
   </div>
 
   <!-- 5. Bottom Account Margin Status Bar (MetaTrader Signature) -->
-  <footer class="h-6 bg-[#12161c] border-t mt-border flex items-center justify-between px-3 text-[11px] font-mono text-gray-300">
+  <footer tabindex="0" aria-label="Account totals" class="h-6 bg-[#12161c] border-t mt-border flex items-center justify-between px-3 text-[11px] font-mono text-gray-300">
     <div class="flex items-center space-x-6">
       <span>Balance: <b id="bar-balance" class="text-white">$10,000.00</b></span>
       <span>Equity: <b id="bar-equity" class="text-emerald-400">$10,000.00</b></span>
@@ -881,51 +504,52 @@
   </footer>
 
   <!-- 6. New Order Dialog (MetaTrader F9 Style Modal) -->
-  <div id="order-modal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4">
+  <div id="order-modal" role="dialog" aria-modal="true" aria-label="New demo order" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4">
     <div class="bg-[#181f2a] border mt-border rounded-xl w-96 shadow-2xl p-4 space-y-4">
       <div class="flex justify-between items-center border-b mt-border pb-2">
         <h3 class="font-bold text-white text-sm flex items-center gap-1.5">
-          <span>⚡</span> New Order - <span id="modal-sym">BTCUSD</span>
+          <span>⚡</span> New Order - <select class="instrument" id="modal-sym" aria-label="Order instrument"></select>
         </h3>
-        <button onclick="closeOrderModal()" class="text-gray-400 hover:text-white font-bold">✕</button>
+        <button aria-label="Close order" data-action="closeOrderModal" class="text-gray-400 hover:text-white font-bold">✕</button>
       </div>
 
       <div class="space-y-3">
         <div>
-          <label class="block text-gray-400 text-[11px] mb-1">Execution Type</label>
-          <select id="modal-type" onchange="toggleModalFields()" class="w-full bg-[#12161c] border mt-border rounded p-1.5 text-white focus:outline-none">
+          <p id="order-caption"></p>
+          <label for="modal-type" class="block text-gray-400 text-[11px] mb-1">Execution Type</label>
+          <select id="modal-type" data-action="toggleModalFields" class="w-full bg-[#12161c] border mt-border rounded p-1.5 text-white focus:outline-none">
             <option value="MARKET">Market Execution</option>
             <option value="LIMIT">Pending Limit Order</option>
           </select>
         </div>
 
         <div>
-          <label class="block text-gray-400 text-[11px] mb-1">Volume (Lots)</label>
-          <input id="modal-volume" type="number" step="0.1" min="0.01" value="1.00" class="w-full bg-[#12161c] border mt-border rounded p-1.5 text-white font-mono focus:outline-none">
+          <label for="modal-volume" class="block text-gray-400 text-[11px] mb-1">Volume (Lots)</label>
+          <input id="modal-volume" type="number" step="0.1" min="0.1" max="1000" value="1.00" class="w-full bg-[#12161c] border mt-border rounded p-1.5 text-white font-mono focus:outline-none">
         </div>
 
         <div id="modal-price-group" class="hidden">
-          <label class="block text-gray-400 text-[11px] mb-1">Limit Price (Ticks)</label>
+          <label for="modal-price" class="block text-gray-400 text-[11px] mb-1">Limit price</label>
           <input id="modal-price" type="number" step="1" value="68420" class="w-full bg-[#12161c] border mt-border rounded p-1.5 text-white font-mono focus:outline-none">
         </div>
 
         <div class="grid grid-cols-2 gap-2">
           <div>
-            <label class="block text-gray-400 text-[11px] mb-1">Stop Loss (S/L)</label>
+            <label for="modal-sl" class="block text-gray-400 text-[11px] mb-1">Stop Loss (S/L)</label>
             <input id="modal-sl" type="number" step="1" placeholder="Optional" class="w-full bg-[#12161c] border mt-border rounded p-1.5 text-white font-mono focus:outline-none">
           </div>
           <div>
-            <label class="block text-gray-400 text-[11px] mb-1">Take Profit (T/P)</label>
+            <label for="modal-tp" class="block text-gray-400 text-[11px] mb-1">Take Profit (T/P)</label>
             <input id="modal-tp" type="number" step="1" placeholder="Optional" class="w-full bg-[#12161c] border mt-border rounded p-1.5 text-white font-mono focus:outline-none">
           </div>
         </div>
       </div>
 
       <div class="grid grid-cols-2 gap-2 pt-2 border-t mt-border">
-        <button onclick="submitModalOrder('SELL')" class="btn-sell py-2 rounded text-white font-bold tracking-wide">
+        <button data-action="submitModalOrder-SELL" class="btn-sell py-2 rounded text-white font-bold tracking-wide">
           SELL
         </button>
-        <button onclick="submitModalOrder('BUY')" class="btn-buy py-2 rounded text-white font-bold tracking-wide">
+        <button data-action="submitModalOrder-BUY" class="btn-buy py-2 rounded text-white font-bold tracking-wide">
           BUY
         </button>
       </div>
@@ -933,6 +557,431 @@
   </div>
 
   <!-- JAVASCRIPT: Full Matching Engine + Candlestick Canvas + MetaTrader State Manager -->
+  <!-- Simulated starting values, not exchange data. Fields: ticker, name, group, region, quote, price, scale, decimals, units per lot. -->
+  <script type="application/json" id="market-catalog">
+{
+  "rates":{"USD":1,"EUR":0.9221,"GBP":0.7716,"JPY":152.85,"AUD":1.53,"NZD":1.69,"CAD":1.38,"CHF":0.89,"INR":84.5,"CNY":7.24,"CNH":7.25,"HKD":7.78,"SGD":1.34,"KRW":1380,"TWD":32.6,"IDR":16000,"THB":34,"MYR":4.45,"PHP":58,"VND":25000,"PKR":279,"BDT":120,"LKR":295,"NPR":135,"AED":3.6725,"SAR":3.75,"QAR":3.64,"KWD":0.307,"BHD":0.376,"OMR":0.385,"ILS":3.7,"TRY":35,"NOK":11,"SEK":10.7,"DKK":6.88,"PLN":4,"CZK":23,"HUF":375,"RON":4.59,"ISK":139,"RUB":95,"UAH":41,"MXN":20,"BRL":5.85,"ARS":1050,"CLP":940,"COP":4200,"PEN":3.74,"UYU":43,"ZAR":18.2,"EGP":50,"NGN":1500,"KES":130,"GHS":15,"MAD":10,"TZS":2500,"UGX":3700,"XOF":605,"XAF":605},
+  "instruments":[
+    ["BTCUSD","Bitcoin","Crypto","Global","USD",68420,1,2,100],
+    ["ETHUSD","Ethereum","Crypto","Global","USD",2540,1,2,100],
+    ["XAUUSD","Gold","Commodities","Global","USD",2745,1,2,100],
+    ["EURUSD","Euro Eurozone Europe / US dollar United States","Forex","Global","USD",1.0845,10000,4,100000],
+    ["GBPUSD","British pound United Kingdom / US dollar United States","Forex","Global","USD",1.296,10000,4,100000],
+    ["USDJPY","US dollar United States / Japanese yen Japan","Forex","Global","JPY",152.85,100,2,100000],
+    ["US500","United States S&P 500 SPX","Indices","Index points","USD",5820,1,2,100],
+    ["NAS100","United States Nasdaq 100","Indices","Index points","USD",20380,1,2,100],
+    ["AAPL","Apple","Stocks","United States","USD",220,100,2,1],
+    ["MSFT","Microsoft","Stocks","United States","USD",425,100,2,1],
+    ["NVDA","NVIDIA","Stocks","United States","USD",140,100,2,1],
+    ["AMZN","Amazon","Stocks","United States","USD",200,100,2,1],
+    ["GOOGL","Alphabet Google","Stocks","United States","USD",180,100,2,1],
+    ["META","Meta Platforms","Stocks","United States","USD",550,100,2,1],
+    ["TSLA","Tesla","Stocks","United States","USD",290,100,2,1],
+    ["AMD","Advanced Micro Devices","Stocks","United States","USD",125,100,2,1],
+    ["NFLX","Netflix","Stocks","United States","USD",110,100,2,1],
+    ["AVGO","Broadcom","Stocks","United States","USD",210,100,2,1],
+    ["ORCL","Oracle","Stocks","United States","USD",160,100,2,1],
+    ["IBM","IBM","Stocks","United States","USD",225,100,2,1],
+    ["INTC","Intel","Stocks","United States","USD",24,100,2,1],
+    ["QCOM","Qualcomm","Stocks","United States","USD",170,100,2,1],
+    ["PLTR","Palantir","Stocks","United States","USD",85,100,2,1],
+    ["CRM","Salesforce","Stocks","United States","USD",310,100,2,1],
+    ["ADBE","Adobe","Stocks","United States","USD",410,100,2,1],
+    ["JPM","JPMorgan Chase","Stocks","United States","USD",245,100,2,1],
+    ["V","Visa","Stocks","United States","USD",315,100,2,1],
+    ["MA","Mastercard","Stocks","United States","USD",520,100,2,1],
+    ["BAC","Bank of America","Stocks","United States","USD",47,100,2,1],
+    ["GS","Goldman Sachs","Stocks","United States","USD",590,100,2,1],
+    ["BRK.B","Berkshire Hathaway","Stocks","United States","USD",470,100,2,1],
+    ["WMT","Walmart","Stocks","United States","USD",95,100,2,1],
+    ["COST","Costco","Stocks","United States","USD",960,100,2,1],
+    ["KO","Coca-Cola","Stocks","United States","USD",65,100,2,1],
+    ["PEP","PepsiCo","Stocks","United States","USD",150,100,2,1],
+    ["MCD","McDonald's","Stocks","United States","USD",295,100,2,1],
+    ["DIS","Walt Disney","Stocks","United States","USD",110,100,2,1],
+    ["NKE","Nike","Stocks","United States","USD",75,100,2,1],
+    ["XOM","Exxon Mobil","Stocks","United States","USD",115,100,2,1],
+    ["CVX","Chevron","Stocks","United States","USD",155,100,2,1],
+    ["CAT","Caterpillar","Stocks","United States","USD",355,100,2,1],
+    ["BA","Boeing","Stocks","United States","USD",180,100,2,1],
+    ["JNJ","Johnson and Johnson","Stocks","United States","USD",155,100,2,1],
+    ["PFE","Pfizer","Stocks","United States","USD",27,100,2,1],
+    ["LLY","Eli Lilly","Stocks","United States","USD",790,100,2,1],
+    ["UNH","UnitedHealth","Stocks","United States","USD",480,100,2,1],
+    ["UBER","Uber","Stocks","United States","USD",72,100,2,1],
+    ["COIN","Coinbase","Stocks","United States","USD",240,100,2,1],
+    ["RY.TO","Royal Bank of Canada","Stocks","Canada","CAD",170,100,2,1],
+    ["SHOP.TO","Shopify","Stocks","Canada","CAD",155,100,2,1],
+    ["TD.TO","Toronto Dominion Bank","Stocks","Canada","CAD",80,100,2,1],
+    ["ENB.TO","Enbridge","Stocks","Canada","CAD",60,100,2,1],
+    ["CNQ.TO","Canadian Natural Resources","Stocks","Canada","CAD",44,100,2,1],
+    ["WALMEX.MX","Walmart de Mexico","Stocks","Mexico","MXN",60,100,2,1],
+    ["AMXB.MX","America Movil","Stocks","Mexico","MXN",16,100,2,1],
+    ["PETR4.SA","Petrobras","Stocks","Brazil","BRL",38,100,2,1],
+    ["VALE3.SA","Vale","Stocks","Brazil","BRL",57,100,2,1],
+    ["ITUB4.SA","Itau Unibanco","Stocks","Brazil","BRL",33,100,2,1],
+    ["ABEV3.SA","Ambev","Stocks","Brazil","BRL",12,100,2,1],
+    ["YPFD.BA","YPF","Stocks","Argentina","ARS",42000,100,2,1],
+    ["GGAL.BA","Grupo Financiero Galicia","Stocks","Argentina","ARS",6500,100,2,1],
+    ["SQM-B.SN","SQM","Stocks","Chile","CLP",36500,1,0,1],
+    ["SHEL.L","Shell","Stocks","United Kingdom London UK","GBP",26,100,2,1],
+    ["AZN.L","AstraZeneca","Stocks","United Kingdom London UK","GBP",112,100,2,1],
+    ["HSBA.L","HSBC","Stocks","United Kingdom London UK","GBP",8,100,2,1],
+    ["ULVR.L","Unilever","Stocks","United Kingdom London UK","GBP",46,100,2,1],
+    ["BP.L","BP","Stocks","United Kingdom London UK","GBP",4.3,100,2,1],
+    ["BARC.L","Barclays","Stocks","United Kingdom London UK","GBP",2.7,100,2,1],
+    ["RR.L","Rolls-Royce","Stocks","United Kingdom London UK","GBP",6,100,2,1],
+    ["SAP.DE","SAP","Stocks","Germany","EUR",235,100,2,1],
+    ["SIE.DE","Siemens","Stocks","Germany","EUR",190,100,2,1],
+    ["BMW.DE","BMW","Stocks","Germany","EUR",78,100,2,1],
+    ["VOW3.DE","Volkswagen","Stocks","Germany","EUR",96,100,2,1],
+    ["ALV.DE","Allianz","Stocks","Germany","EUR",310,100,2,1],
+    ["DTE.DE","Deutsche Telekom","Stocks","Germany","EUR",30,100,2,1],
+    ["ADS.DE","Adidas","Stocks","Germany","EUR",245,100,2,1],
+    ["MC.PA","LVMH","Stocks","France","EUR",680,100,2,1],
+    ["OR.PA","L'Oreal","Stocks","France","EUR",340,100,2,1],
+    ["AIR.PA","Airbus","Stocks","France","EUR",155,100,2,1],
+    ["TTE.PA","TotalEnergies","Stocks","France","EUR",55,100,2,1],
+    ["BNP.PA","BNP Paribas","Stocks","France","EUR",62,100,2,1],
+    ["SU.PA","Schneider Electric","Stocks","France","EUR",245,100,2,1],
+    ["ASML.AS","ASML","Stocks","Netherlands","EUR",715,100,2,1],
+    ["INGA.AS","ING","Stocks","Netherlands","EUR",15,100,2,1],
+    ["HEIA.AS","Heineken","Stocks","Netherlands","EUR",70,100,2,1],
+    ["SAN.MC","Santander","Stocks","Spain","EUR",4.8,100,2,1],
+    ["ITX.MC","Inditex","Stocks","Spain","EUR",51,100,2,1],
+    ["IBE.MC","Iberdrola","Stocks","Spain","EUR",13,100,2,1],
+    ["ENI.MI","Eni","Stocks","Italy","EUR",14,100,2,1],
+    ["UCG.MI","UniCredit","Stocks","Italy","EUR",38,100,2,1],
+    ["ENEL.MI","Enel","Stocks","Italy","EUR",7,100,2,1],
+    ["NESN.SW","Nestle","Stocks","Switzerland","CHF",80,100,2,1],
+    ["ROG.SW","Roche","Stocks","Switzerland","CHF",265,100,2,1],
+    ["NOVN.SW","Novartis","Stocks","Switzerland","CHF",92,100,2,1],
+    ["UBSG.SW","UBS","Stocks","Switzerland","CHF",29,100,2,1],
+    ["NOVO-B.CO","Novo Nordisk","Stocks","Denmark","DKK",650,100,2,1],
+    ["VOLV-B.ST","Volvo","Stocks","Sweden","SEK",275,100,2,1],
+    ["ERIC-B.ST","Ericsson","Stocks","Sweden","SEK",90,100,2,1],
+    ["EQNR.OL","Equinor","Stocks","Norway","NOK",290,100,2,1],
+    ["NOKIA.HE","Nokia","Stocks","Finland","EUR",4.5,100,2,1],
+    ["PKO.WA","PKO Bank Polski","Stocks","Poland","PLN",63,100,2,1],
+    ["THYAO.IS","Turkish Airlines","Stocks","Turkey","TRY",290,100,2,1],
+    ["RELIANCE.NS","Reliance Industries","Stocks","India NSE","INR",1245,100,2,1],
+    ["TCS.NS","Tata Consultancy Services","Stocks","India NSE","INR",4050,100,2,1],
+    ["HDFCBANK.NS","HDFC Bank","Stocks","India NSE","INR",905,100,2,1],
+    ["INFY.NS","Infosys","Stocks","India NSE","INR",1850,100,2,1],
+    ["ICICIBANK.NS","ICICI Bank","Stocks","India NSE","INR",1260,100,2,1],
+    ["SBIN.NS","State Bank of India SBI","Stocks","India NSE","INR",805,100,2,1],
+    ["BHARTIARTL.NS","Bharti Airtel","Stocks","India NSE","INR",1630,100,2,1],
+    ["ITC.NS","ITC","Stocks","India NSE","INR",460,100,2,1],
+    ["LT.NS","Larsen and Toubro","Stocks","India NSE","INR",3500,100,2,1],
+    ["HINDUNILVR.NS","Hindustan Unilever","Stocks","India NSE","INR",2400,100,2,1],
+    ["AXISBANK.NS","Axis Bank","Stocks","India NSE","INR",1120,100,2,1],
+    ["KOTAKBANK.NS","Kotak Mahindra Bank","Stocks","India NSE","INR",1820,100,2,1],
+    ["WIPRO.NS","Wipro","Stocks","India NSE","INR",300,100,2,1],
+    ["HCLTECH.NS","HCL Technologies","Stocks","India NSE","INR",1800,100,2,1],
+    ["TECHM.NS","Tech Mahindra","Stocks","India NSE","INR",1650,100,2,1],
+    ["TATASTEEL.NS","Tata Steel","Stocks","India NSE","INR",145,100,2,1],
+    ["M&M.NS","Mahindra and Mahindra","Stocks","India NSE","INR",2900,100,2,1],
+    ["MARUTI.NS","Maruti Suzuki","Stocks","India NSE","INR",11200,100,2,1],
+    ["BAJFINANCE.NS","Bajaj Finance","Stocks","India NSE","INR",770,100,2,1],
+    ["ADANIENT.NS","Adani Enterprises","Stocks","India NSE","INR",2400,100,2,1],
+    ["ADANIPORTS.NS","Adani Ports","Stocks","India NSE","INR",1150,100,2,1],
+    ["SUNPHARMA.NS","Sun Pharmaceutical","Stocks","India NSE","INR",1750,100,2,1],
+    ["TITAN.NS","Titan Company","Stocks","India NSE","INR",3300,100,2,1],
+    ["ASIANPAINT.NS","Asian Paints","Stocks","India NSE","INR",2400,100,2,1],
+    ["NTPC.NS","NTPC","Stocks","India NSE","INR",335,100,2,1],
+    ["POWERGRID.NS","Power Grid Corporation","Stocks","India NSE","INR",315,100,2,1],
+    ["ONGC.NS","Oil and Natural Gas Corporation","Stocks","India NSE","INR",250,100,2,1],
+    ["COALINDIA.NS","Coal India","Stocks","India NSE","INR",380,100,2,1],
+    ["ULTRACEMCO.NS","UltraTech Cement","Stocks","India NSE","INR",11500,100,2,1],
+    ["ETERNAL.NS","Eternal Zomato","Stocks","India NSE","INR",250,100,2,1],
+    ["BEL.NS","Bharat Electronics","Stocks","India NSE","INR",290,100,2,1],
+    ["HAL.NS","Hindustan Aeronautics","Stocks","India NSE","INR",4200,100,2,1],
+    ["JIOFIN.NS","Jio Financial Services","Stocks","India NSE","INR",310,100,2,1],
+    ["7203.T","Toyota Motor","Stocks","Japan","JPY",2900,1,0,1],
+    ["6758.T","Sony Group","Stocks","Japan","JPY",3300,1,0,1],
+    ["9984.T","SoftBank Group","Stocks","Japan","JPY",9500,1,0,1],
+    ["7974.T","Nintendo","Stocks","Japan","JPY",9000,1,0,1],
+    ["8306.T","Mitsubishi UFJ","Stocks","Japan","JPY",1800,1,0,1],
+    ["7267.T","Honda Motor","Stocks","Japan","JPY",1450,1,0,1],
+    ["9983.T","Fast Retailing","Stocks","Japan","JPY",48000,1,0,1],
+    ["600519.SS","Kweichow Moutai","Stocks","China Shanghai Shenzhen","CNY",1520,100,2,1],
+    ["601318.SS","Ping An Insurance","Stocks","China Shanghai Shenzhen","CNY",55,100,2,1],
+    ["300750.SZ","CATL","Stocks","China Shanghai Shenzhen","CNY",260,100,2,1],
+    ["002594.SZ","BYD","Stocks","China Shanghai Shenzhen","CNY",280,100,2,1],
+    ["0700.HK","Tencent","Stocks","Hong Kong China","HKD",420,100,2,1],
+    ["9988.HK","Alibaba","Stocks","Hong Kong China","HKD",98,100,2,1],
+    ["3690.HK","Meituan","Stocks","Hong Kong China","HKD",150,100,2,1],
+    ["1810.HK","Xiaomi","Stocks","Hong Kong China","HKD",35,100,2,1],
+    ["0005.HK","HSBC","Stocks","Hong Kong China","HKD",77,100,2,1],
+    ["1211.HK","BYD","Stocks","Hong Kong China","HKD",265,100,2,1],
+    ["2330.TW","Taiwan Semiconductor TSMC","Stocks","Taiwan","TWD",1050,100,2,1],
+    ["2317.TW","Hon Hai Foxconn","Stocks","Taiwan","TWD",180,100,2,1],
+    ["005930.KS","Samsung Electronics","Stocks","South Korea","KRW",57000,1,0,1],
+    ["000660.KS","SK Hynix","Stocks","South Korea","KRW",185000,1,0,1],
+    ["005380.KS","Hyundai Motor","Stocks","South Korea","KRW",220000,1,0,1],
+    ["D05.SI","DBS Group","Stocks","Singapore","SGD",43,100,2,1],
+    ["O39.SI","OCBC Bank","Stocks","Singapore","SGD",17,100,2,1],
+    ["BBCA.JK","Bank Central Asia","Stocks","Indonesia","IDR",9500,1,0,1],
+    ["TLKM.JK","Telkom Indonesia","Stocks","Indonesia","IDR",2800,1,0,1],
+    ["1155.KL","Maybank","Stocks","Malaysia","MYR",10,100,2,1],
+    ["PTT.BK","PTT","Stocks","Thailand","THB",32,100,2,1],
+    ["2222.SR","Saudi Aramco","Stocks","Saudi Arabia","SAR",28,100,2,1],
+    ["1120.SR","Al Rajhi Bank","Stocks","Saudi Arabia","SAR",95,100,2,1],
+    ["EMAAR.DU","Emaar Properties","Stocks","United Arab Emirates UAE Dubai","AED",12,100,2,1],
+    ["ENBD.DU","Emirates NBD","Stocks","United Arab Emirates UAE Dubai","AED",21,100,2,1],
+    ["NPN.JO","Naspers","Stocks","South Africa","ZAR",3900,100,2,1],
+    ["SBK.JO","Standard Bank","Stocks","South Africa","ZAR",225,100,2,1],
+    ["MTN.JO","MTN Group","Stocks","South Africa","ZAR",96,100,2,1],
+    ["COMI.CA","Commercial International Bank","Stocks","Egypt","EGP",78,100,2,1],
+    ["SCOM.KE","Safaricom","Stocks","Kenya","KES",18,100,2,1],
+    ["DANGCEM.NG","Dangote Cement","Stocks","Nigeria","NGN",450,100,2,1],
+    ["BHP.AX","BHP Group","Stocks","Australia","AUD",40,100,2,1],
+    ["CBA.AX","Commonwealth Bank","Stocks","Australia","AUD",150,100,2,1],
+    ["CSL.AX","CSL","Stocks","Australia","AUD",275,100,2,1],
+    ["RIO.AX","Rio Tinto","Stocks","Australia","AUD",119,100,2,1],
+    ["WES.AX","Wesfarmers","Stocks","Australia","AUD",73,100,2,1],
+    ["FMG.AX","Fortescue","Stocks","Australia","AUD",19,100,2,1],
+    ["FPH.NZ","Fisher and Paykel Healthcare","Stocks","New Zealand","NZD",36,100,2,1],
+    ["AIR.NZ","Air New Zealand","Stocks","New Zealand","NZD",0.65,100,2,1],
+    ["US30","United States Dow Jones","Indices","Index points","USD",43000,1,2,1],
+    ["US2000","United States Russell 2000","Indices","Index points","USD",2200,1,2,1],
+    ["VIX","United States Volatility","Indices","Index points","USD",18,100,2,1],
+    ["DXY","US Dollar Index","Indices","Index points","USD",104,100,2,1],
+    ["CA60","Canada TSX 60","Indices","Index points","USD",1450,1,2,1],
+    ["MEX35","Mexico IPC","Indices","Index points","USD",52000,1,2,1],
+    ["BRA50","Brazil Bovespa","Indices","Index points","USD",128000,1,2,1],
+    ["ARGMER","Argentina Merval","Indices","Index points","USD",1700000,1,2,1],
+    ["UK100","United Kingdom FTSE 100","Indices","Index points","USD",8300,1,2,1],
+    ["DE40","Germany DAX","Indices","Index points","USD",19200,1,2,1],
+    ["FR40","France CAC 40","Indices","Index points","USD",7450,1,2,1],
+    ["EU50","Europe Euro Stoxx 50","Indices","Index points","USD",4900,1,2,1],
+    ["ES35","Spain IBEX","Indices","Index points","USD",11600,1,2,1],
+    ["IT40","Italy FTSE MIB","Indices","Index points","USD",34000,1,2,1],
+    ["NL25","Netherlands AEX","Indices","Index points","USD",895,100,2,1],
+    ["CH20","Switzerland SMI","Indices","Index points","USD",11900,1,2,1],
+    ["SE30","Sweden OMX","Indices","Index points","USD",2520,1,2,1],
+    ["TR100","Turkey BIST","Indices","Index points","USD",9850,1,2,1],
+    ["NIFTY50","India NSE Nifty 50","Indices","Index points","USD",24250,1,2,1],
+    ["BANKNIFTY","India NSE Nifty Bank","Indices","Index points","USD",51000,1,2,1],
+    ["SENSEX","India BSE Sensex","Indices","Index points","USD",80000,1,2,1],
+    ["FINNIFTY","India NSE Financial Services","Indices","Index points","USD",23500,1,2,1],
+    ["NIFTYNEXT50","India NSE Next 50","Indices","Index points","USD",69000,1,2,1],
+    ["INDIAVIX","India Volatility","Indices","Index points","USD",15,100,2,1],
+    ["JP225","Japan Nikkei","Indices","Index points","USD",39000,1,2,1],
+    ["HK50","Hong Kong Hang Seng","Indices","Index points","USD",20000,1,2,1],
+    ["CN50","China A50","Indices","Index points","USD",13000,1,2,1],
+    ["CSI300","China Shanghai Shenzhen","Indices","Index points","USD",4000,1,2,1],
+    ["KOSPI","South Korea","Indices","Index points","USD",2500,1,2,1],
+    ["TWSE","Taiwan Weighted","Indices","Index points","USD",22800,1,2,1],
+    ["SG30","Singapore Straits Times","Indices","Index points","USD",3800,1,2,1],
+    ["AUS200","Australia ASX 200","Indices","Index points","USD",8200,1,2,1],
+    ["NZ50","New Zealand NZX 50","Indices","Index points","USD",12800,1,2,1],
+    ["ZA40","South Africa Top 40","Indices","Index points","USD",76000,1,2,1],
+    ["TASI","Saudi Arabia Tadawul","Indices","Index points","USD",11900,1,2,1],
+    ["DFMGI","Dubai UAE","Indices","Index points","USD",4900,1,2,1],
+    ["XAGUSD","Silver","Commodities","Global","USD",31.5,100,2,1],
+    ["XPTUSD","Platinum","Commodities","Global","USD",975,100,2,1],
+    ["XPDUSD","Palladium","Commodities","Global","USD",1020,1,2,1],
+    ["COPPER","Copper","Commodities","Global","USD",4.25,10000,4,1],
+    ["ALUMINUM","Aluminium","Commodities","Global","USD",2600,1,2,1],
+    ["NICKEL","Nickel","Commodities","Global","USD",16000,1,2,1],
+    ["ZINC","Zinc","Commodities","Global","USD",2950,1,2,1],
+    ["LEAD","Lead","Commodities","Global","USD",2050,1,2,1],
+    ["TIN","Tin","Commodities","Global","USD",30000,1,2,1],
+    ["IRONORE","Iron ore","Commodities","Global","USD",102,100,2,1],
+    ["USOIL","WTI crude oil","Commodities","Global","USD",72,100,2,1],
+    ["UKOIL","Brent crude oil","Commodities","Global","USD",76,100,2,1],
+    ["NATGAS","Natural gas","Commodities","Global","USD",3.1,10000,4,1],
+    ["GASOLINE","RBOB gasoline","Commodities","Global","USD",2.15,10000,4,1],
+    ["HEATOIL","Heating oil","Commodities","Global","USD",2.36,10000,4,1],
+    ["WHEAT","Wheat","Commodities","Global","USD",550,100,2,1],
+    ["CORN","Corn maize","Commodities","Global","USD",440,100,2,1],
+    ["SOYBEAN","Soybeans","Commodities","Global","USD",1020,1,2,1],
+    ["SOYOIL","Soybean oil","Commodities","Global","USD",44,100,2,1],
+    ["RICE","Rough rice","Commodities","Global","USD",15,100,2,1],
+    ["OATS","Oats","Commodities","Global","USD",370,100,2,1],
+    ["SUGAR","Sugar","Commodities","Global","USD",22,100,2,1],
+    ["COFFEE","Arabica coffee","Commodities","Global","USD",320,100,2,1],
+    ["COCOA","Cocoa","Commodities","Global","USD",9200,1,2,1],
+    ["COTTON","Cotton","Commodities","Global","USD",74,100,2,1],
+    ["ORANGE","Orange juice","Commodities","Global","USD",420,100,2,1],
+    ["CATTLE","Live cattle","Commodities","Global","USD",185,100,2,1],
+    ["HOGS","Lean hogs","Commodities","Global","USD",85,100,2,1],
+    ["LUMBER","Lumber","Commodities","Global","USD",560,100,2,1],
+    ["SOLUSD","Solana","Crypto","Global","USD",165,100,2,1],
+    ["XRPUSD","Ripple XRP","Crypto","Global","USD",1.45,10000,4,1],
+    ["BNBUSD","BNB","Crypto","Global","USD",610,100,2,1],
+    ["DOGEUSD","Dogecoin","Crypto","Global","USD",0.22,100000,5,1],
+    ["ADAUSD","Cardano","Crypto","Global","USD",0.72,100000,5,1],
+    ["AVAXUSD","Avalanche","Crypto","Global","USD",36,100,2,1],
+    ["DOTUSD","Polkadot","Crypto","Global","USD",6.2,10000,4,1],
+    ["LINKUSD","Chainlink","Crypto","Global","USD",18,100,2,1],
+    ["LTCUSD","Litecoin","Crypto","Global","USD",85,100,2,1],
+    ["BCHUSD","Bitcoin Cash","Crypto","Global","USD",420,100,2,1],
+    ["XLMUSD","Stellar","Crypto","Global","USD",0.31,100000,5,1],
+    ["TRXUSD","Tron","Crypto","Global","USD",0.21,100000,5,1],
+    ["TONUSD","Toncoin","Crypto","Global","USD",5.4,10000,4,1],
+    ["UNIUSD","Uniswap","Crypto","Global","USD",10,100,2,1],
+    ["AAVEUSD","Aave","Crypto","Global","USD",235,100,2,1],
+    ["NEARUSD","Near Protocol","Crypto","Global","USD",5.8,10000,4,1],
+    ["ATOMUSD","Cosmos","Crypto","Global","USD",7,10000,4,1],
+    ["ETCUSD","Ethereum Classic","Crypto","Global","USD",25,100,2,1],
+    ["XMRUSD","Monero","Crypto","Global","USD",170,100,2,1],
+    ["SUIUSD","Sui","Crypto","Global","USD",3.8,10000,4,1],
+    ["SHIBUSD","Shiba Inu","Crypto","Global","USD",0.000024,100000000,8,1],
+    ["PEPEUSD","Pepe","Crypto","Global","USD",0.000012,100000000,8,1],
+    ["POLUSD","Polygon","Crypto","Global","USD",0.45,100000,5,1],
+    ["HBARUSD","Hedera","Crypto","Global","USD",0.19,100000,5,1],
+    ["FILUSD","Filecoin","Crypto","Global","USD",5,10000,4,1],
+    ["APTUSD","Aptos","Crypto","Global","USD",10,100,2,1],
+    ["SPY","SPDR S&P 500","ETFs","Global","USD",582,100,2,1],
+    ["VOO","Vanguard S&P 500","ETFs","Global","USD",535,100,2,1],
+    ["QQQ","Invesco Nasdaq 100","ETFs","Global","USD",495,100,2,1],
+    ["VTI","Vanguard Total US Stock Market","ETFs","Global","USD",285,100,2,1],
+    ["VT","Vanguard Total World","ETFs","Global","USD",120,100,2,1],
+    ["DIA","SPDR Dow Jones","ETFs","Global","USD",430,100,2,1],
+    ["IWM","iShares Russell 2000","ETFs","Global","USD",220,100,2,1],
+    ["EEM","iShares Emerging Markets","ETFs","Global","USD",44,100,2,1],
+    ["EFA","iShares EAFE","ETFs","Global","USD",81,100,2,1],
+    ["INDA","iShares MSCI India","ETFs","Global","USD",54,100,2,1],
+    ["EWJ","iShares Japan","ETFs","Global","USD",70,100,2,1],
+    ["FXI","iShares China Large Cap","ETFs","Global","USD",33,100,2,1],
+    ["EWZ","iShares Brazil","ETFs","Global","USD",28,100,2,1],
+    ["GLD","SPDR Gold Shares","ETFs","Global","USD",250,100,2,1],
+    ["SLV","iShares Silver","ETFs","Global","USD",28,100,2,1],
+    ["USO","United States Oil Fund","ETFs","Global","USD",74,100,2,1],
+    ["TLT","iShares US Treasury Bonds","ETFs","Global","USD",94,100,2,1],
+    ["BND","Vanguard Total Bond Market","ETFs","Global","USD",72,100,2,1],
+    ["AGG","iShares Core US Aggregate Bond","ETFs","Global","USD",98,100,2,1],
+    ["XLK","Technology Select Sector","ETFs","Global","USD",230,100,2,1],
+    ["XLF","Financial Select Sector","ETFs","Global","USD",49,100,2,1],
+    ["XLE","Energy Select Sector","ETFs","Global","USD",91,100,2,1],
+    ["SMH","VanEck Semiconductor","ETFs","Global","USD",240,100,2,1],
+    ["ARKK","ARK Innovation","ETFs","Global","USD",58,100,2,1],
+    ["IBIT","iShares Bitcoin Trust","ETFs","Global","USD",39,100,2,1],
+    ["ETHA","iShares Ethereum Trust","ETFs","Global","USD",19,100,2,1],
+    ["EURGBP","Euro Eurozone Europe / British pound United Kingdom","Forex","Global","GBP",0.8368,10000,4,100000],
+    ["EURAUD","Euro Eurozone Europe / Australian dollar Australia","Forex","Global","AUD",1.6593,10000,4,100000],
+    ["EURNZD","Euro Eurozone Europe / New Zealand dollar","Forex","Global","NZD",1.8328,10000,4,100000],
+    ["EURCAD","Euro Eurozone Europe / Canadian dollar Canada","Forex","Global","CAD",1.4966,10000,4,100000],
+    ["EURCHF","Euro Eurozone Europe / Swiss franc Switzerland","Forex","Global","CHF",0.9652,10000,4,100000],
+    ["EURJPY","Euro Eurozone Europe / Japanese yen Japan","Forex","Global","JPY",165.76,100,2,100000],
+    ["GBPAUD","British pound United Kingdom / Australian dollar Australia","Forex","Global","AUD",1.9829,10000,4,100000],
+    ["GBPNZD","British pound United Kingdom / New Zealand dollar","Forex","Global","NZD",2.1903,10000,4,100000],
+    ["GBPCAD","British pound United Kingdom / Canadian dollar Canada","Forex","Global","CAD",1.7885,10000,4,100000],
+    ["GBPCHF","British pound United Kingdom / Swiss franc Switzerland","Forex","Global","CHF",1.1534,10000,4,100000],
+    ["GBPJPY","British pound United Kingdom / Japanese yen Japan","Forex","Global","JPY",198.09,100,2,100000],
+    ["AUDNZD","Australian dollar Australia / New Zealand dollar","Forex","Global","NZD",1.1046,10000,4,100000],
+    ["AUDUSD","Australian dollar Australia / US dollar United States","Forex","Global","USD",0.6536,10000,4,100000],
+    ["AUDCAD","Australian dollar Australia / Canadian dollar Canada","Forex","Global","CAD",0.902,10000,4,100000],
+    ["AUDCHF","Australian dollar Australia / Swiss franc Switzerland","Forex","Global","CHF",0.5817,10000,4,100000],
+    ["AUDJPY","Australian dollar Australia / Japanese yen Japan","Forex","Global","JPY",99.9,100,2,100000],
+    ["NZDUSD","New Zealand dollar / US dollar United States","Forex","Global","USD",0.5917,10000,4,100000],
+    ["NZDCAD","New Zealand dollar / Canadian dollar Canada","Forex","Global","CAD",0.8166,10000,4,100000],
+    ["NZDCHF","New Zealand dollar / Swiss franc Switzerland","Forex","Global","CHF",0.5266,10000,4,100000],
+    ["NZDJPY","New Zealand dollar / Japanese yen Japan","Forex","Global","JPY",90.44,100,2,100000],
+    ["USDCAD","US dollar United States / Canadian dollar Canada","Forex","Global","CAD",1.38,10000,4,100000],
+    ["USDCHF","US dollar United States / Swiss franc Switzerland","Forex","Global","CHF",0.89,10000,4,100000],
+    ["CADCHF","Canadian dollar Canada / Swiss franc Switzerland","Forex","Global","CHF",0.6449,10000,4,100000],
+    ["CADJPY","Canadian dollar Canada / Japanese yen Japan","Forex","Global","JPY",110.76,100,2,100000],
+    ["CHFJPY","Swiss franc Switzerland / Japanese yen Japan","Forex","Global","JPY",171.74,100,2,100000],
+    ["USDINR","US dollar United States / Indian rupee India","Forex","Global","INR",84.5,1000,3,100000],
+    ["USDCNY","US dollar United States / Chinese yuan China","Forex","Global","CNY",7.24,10000,4,100000],
+    ["USDCNH","US dollar United States / Offshore yuan China","Forex","Global","CNH",7.25,10000,4,100000],
+    ["USDHKD","US dollar United States / Hong Kong dollar","Forex","Global","HKD",7.78,10000,4,100000],
+    ["USDSGD","US dollar United States / Singapore dollar","Forex","Global","SGD",1.34,10000,4,100000],
+    ["USDKRW","US dollar United States / South Korean won","Forex","Global","KRW",1380,10,1,100000],
+    ["USDTWD","US dollar United States / Taiwan dollar","Forex","Global","TWD",32.6,1000,3,100000],
+    ["USDIDR","US dollar United States / Indonesian rupiah","Forex","Global","IDR",16000,10,1,100000],
+    ["USDTHB","US dollar United States / Thai baht Thailand","Forex","Global","THB",34,1000,3,100000],
+    ["USDMYR","US dollar United States / Malaysian ringgit","Forex","Global","MYR",4.45,10000,4,100000],
+    ["USDPHP","US dollar United States / Philippine peso Philippines","Forex","Global","PHP",58,1000,3,100000],
+    ["USDVND","US dollar United States / Vietnamese dong","Forex","Global","VND",25000,10,1,100000],
+    ["USDPKR","US dollar United States / Pakistani rupee","Forex","Global","PKR",279,100,2,100000],
+    ["USDBDT","US dollar United States / Bangladesh taka","Forex","Global","BDT",120,100,2,100000],
+    ["USDLKR","US dollar United States / Sri Lankan rupee","Forex","Global","LKR",295,100,2,100000],
+    ["USDNPR","US dollar United States / Nepalese rupee","Forex","Global","NPR",135,100,2,100000],
+    ["USDAED","US dollar United States / UAE dirham Dubai","Forex","Global","AED",3.6725,10000,4,100000],
+    ["USDSAR","US dollar United States / Saudi Arabian riyal","Forex","Global","SAR",3.75,10000,4,100000],
+    ["USDQAR","US dollar United States / Qatari riyal","Forex","Global","QAR",3.64,10000,4,100000],
+    ["USDKWD","US dollar United States / Kuwaiti dinar","Forex","Global","KWD",0.307,10000,4,100000],
+    ["USDBHD","US dollar United States / Bahraini dinar","Forex","Global","BHD",0.376,10000,4,100000],
+    ["USDOMR","US dollar United States / Omani rial","Forex","Global","OMR",0.385,10000,4,100000],
+    ["USDILS","US dollar United States / Israeli shekel","Forex","Global","ILS",3.7,10000,4,100000],
+    ["USDTRY","US dollar United States / Turkish lira Turkey","Forex","Global","TRY",35,1000,3,100000],
+    ["USDNOK","US dollar United States / Norwegian krone","Forex","Global","NOK",11,1000,3,100000],
+    ["USDSEK","US dollar United States / Swedish krona","Forex","Global","SEK",10.7,1000,3,100000],
+    ["USDDKK","US dollar United States / Danish krone","Forex","Global","DKK",6.88,10000,4,100000],
+    ["USDPLN","US dollar United States / Polish zloty","Forex","Global","PLN",4,10000,4,100000],
+    ["USDCZK","US dollar United States / Czech koruna","Forex","Global","CZK",23,1000,3,100000],
+    ["USDHUF","US dollar United States / Hungarian forint","Forex","Global","HUF",375,100,2,100000],
+    ["USDRON","US dollar United States / Romanian leu","Forex","Global","RON",4.59,10000,4,100000],
+    ["USDISK","US dollar United States / Icelandic krona","Forex","Global","ISK",139,100,2,100000],
+    ["USDRUB","US dollar United States / Russian ruble","Forex","Global","RUB",95,1000,3,100000],
+    ["USDUAH","US dollar United States / Ukrainian hryvnia","Forex","Global","UAH",41,1000,3,100000],
+    ["USDMXN","US dollar United States / Mexican peso","Forex","Global","MXN",20,1000,3,100000],
+    ["USDBRL","US dollar United States / Brazilian real","Forex","Global","BRL",5.85,10000,4,100000],
+    ["USDARS","US dollar United States / Argentine peso","Forex","Global","ARS",1050,10,1,100000],
+    ["USDCLP","US dollar United States / Chilean peso","Forex","Global","CLP",940,10,1,100000],
+    ["USDCOP","US dollar United States / Colombian peso","Forex","Global","COP",4200,10,1,100000],
+    ["USDPEN","US dollar United States / Peruvian sol","Forex","Global","PEN",3.74,10000,4,100000],
+    ["USDUYU","US dollar United States / Uruguayan peso","Forex","Global","UYU",43,1000,3,100000],
+    ["USDZAR","US dollar United States / South African rand","Forex","Global","ZAR",18.2,1000,3,100000],
+    ["USDEGP","US dollar United States / Egyptian pound","Forex","Global","EGP",50,1000,3,100000],
+    ["USDNGN","US dollar United States / Nigerian naira","Forex","Global","NGN",1500,10,1,100000],
+    ["USDKES","US dollar United States / Kenyan shilling","Forex","Global","KES",130,100,2,100000],
+    ["USDGHS","US dollar United States / Ghanaian cedi","Forex","Global","GHS",15,1000,3,100000],
+    ["USDMAD","US dollar United States / Moroccan dirham","Forex","Global","MAD",10,10000,4,100000],
+    ["USDTZS","US dollar United States / Tanzanian shilling","Forex","Global","TZS",2500,10,1,100000],
+    ["USDUGX","US dollar United States / Ugandan shilling","Forex","Global","UGX",3700,10,1,100000],
+    ["USDXOF","US dollar United States / West African CFA franc","Forex","Global","XOF",605,10,1,100000],
+    ["USDXAF","US dollar United States / Central African CFA franc","Forex","Global","XAF",605,10,1,100000],
+    ["EURINR","Euro Eurozone Europe / Indian rupee India","Forex","Global","INR",91.639,1000,3,100000],
+    ["GBPINR","British pound United Kingdom / Indian rupee India","Forex","Global","INR",109.51,100,2,100000],
+    ["EURSGD","Euro Eurozone Europe / Singapore dollar","Forex","Global","SGD",1.4532,10000,4,100000],
+    ["GBPSGD","British pound United Kingdom / Singapore dollar","Forex","Global","SGD",1.7367,10000,4,100000],
+    ["EURHKD","Euro Eurozone Europe / Hong Kong dollar","Forex","Global","HKD",8.4373,10000,4,100000],
+    ["GBPHKD","British pound United Kingdom / Hong Kong dollar","Forex","Global","HKD",10.083,1000,3,100000],
+    ["EURCNY","Euro Eurozone Europe / Chinese yuan China","Forex","Global","CNY",7.8516,10000,4,100000],
+    ["GBPCNY","British pound United Kingdom / Chinese yuan China","Forex","Global","CNY",9.3831,10000,4,100000],
+    ["EURZAR","Euro Eurozone Europe / South African rand","Forex","Global","ZAR",19.738,1000,3,100000],
+    ["GBPZAR","British pound United Kingdom / South African rand","Forex","Global","ZAR",23.587,1000,3,100000],
+    ["EURTRY","Euro Eurozone Europe / Turkish lira Turkey","Forex","Global","TRY",37.957,1000,3,100000],
+    ["GBPTRY","British pound United Kingdom / Turkish lira Turkey","Forex","Global","TRY",45.36,1000,3,100000],
+    ["EURSEK","Euro Eurozone Europe / Swedish krona","Forex","Global","SEK",11.604,1000,3,100000],
+    ["GBPSEK","British pound United Kingdom / Swedish krona","Forex","Global","SEK",13.867,1000,3,100000],
+    ["EURNOK","Euro Eurozone Europe / Norwegian krone","Forex","Global","NOK",11.929,1000,3,100000],
+    ["GBPNOK","British pound United Kingdom / Norwegian krone","Forex","Global","NOK",14.256,1000,3,100000],
+    ["EURDKK","Euro Eurozone Europe / Danish krone","Forex","Global","DKK",7.4612,10000,4,100000],
+    ["GBPDKK","British pound United Kingdom / Danish krone","Forex","Global","DKK",8.9165,10000,4,100000],
+    ["EURPLN","Euro Eurozone Europe / Polish zloty","Forex","Global","PLN",4.3379,10000,4,100000],
+    ["GBPPLN","British pound United Kingdom / Polish zloty","Forex","Global","PLN",5.184,10000,4,100000],
+    ["EURMXN","Euro Eurozone Europe / Mexican peso","Forex","Global","MXN",21.69,1000,3,100000],
+    ["GBPMXN","British pound United Kingdom / Mexican peso","Forex","Global","MXN",25.92,1000,3,100000],
+    ["EURBRL","Euro Eurozone Europe / Brazilian real","Forex","Global","BRL",6.3442,10000,4,100000],
+    ["GBPBRL","British pound United Kingdom / Brazilian real","Forex","Global","BRL",7.5816,10000,4,100000],
+    ["EURAED","Euro Eurozone Europe / UAE dirham Dubai","Forex","Global","AED",3.9828,10000,4,100000],
+    ["GBPAED","British pound United Kingdom / UAE dirham Dubai","Forex","Global","AED",4.7596,10000,4,100000],
+    ["AUDINR","Australian dollar Australia / Indian rupee India","Forex","Global","INR",55.229,1000,3,100000],
+    ["CADINR","Canadian dollar Canada / Indian rupee India","Forex","Global","INR",61.232,1000,3,100000],
+    ["JPYINR","Japanese yen Japan / Indian rupee India","Forex","Global","INR",0.5528,10000,4,100000],
+    ["AEDINR","UAE dirham Dubai / Indian rupee India","Forex","Global","INR",23.009,1000,3,100000],
+    ["SARINR","Saudi Arabian riyal / Indian rupee India","Forex","Global","INR",22.533,1000,3,100000],
+    ["AUDSGD","Australian dollar Australia / Singapore dollar","Forex","Global","SGD",0.8758,10000,4,100000],
+    ["NZDSGD","New Zealand dollar / Singapore dollar","Forex","Global","SGD",0.7929,10000,4,100000],
+    ["SGDJPY","Singapore dollar / Japanese yen Japan","Forex","Global","JPY",114.07,100,2,100000],
+    ["HKDJPY","Hong Kong dollar / Japanese yen Japan","Forex","Global","JPY",19.65,100,2,100000],
+    ["CNHJPY","Offshore yuan China / Japanese yen Japan","Forex","Global","JPY",21.08,100,2,100000],
+    ["ZARJPY","South African rand / Japanese yen Japan","Forex","Global","JPY",8.4,100,2,100000],
+    ["TRYJPY","Turkish lira Turkey / Japanese yen Japan","Forex","Global","JPY",4.37,100,2,100000],
+    ["MXNJPY","Mexican peso / Japanese yen Japan","Forex","Global","JPY",7.64,100,2,100000],
+    ["NOKSEK","Norwegian krone / Swedish krona","Forex","Global","SEK",0.9727,10000,4,100000],
+    ["EURCZK","Euro Eurozone Europe / Czech koruna","Forex","Global","CZK",24.943,1000,3,100000],
+    ["EURHUF","Euro Eurozone Europe / Hungarian forint","Forex","Global","HUF",406.68,100,2,100000],
+    ["AUDCNH","Australian dollar Australia / Offshore yuan China","Forex","Global","CNH",4.7386,10000,4,100000]
+  ]
+}
+  </script>
   <script>
     // =========================================================================
     // 1. Client-Side Deterministic Limit Order Book Engine
@@ -965,7 +1014,7 @@
           id, side, type, price: type === 'LIMIT' ? price : null,
           originalQty: qty, remainingQty: qty, filledQty: 0, seq: this.seq
         };
-        this.orders.set(id, order);
+
         const executedTrades = [];
 
         if (side === 'BUY') {
@@ -990,9 +1039,13 @@
               this.lastPrice = tradePrice;
               const t = { id: this.tradeId, makerId: maker.id, takerId: order.id, side: 'SELL', price: tradePrice, qty: fill, time: new Date() };
               this.trades.unshift(t);
+              if (this.trades.length > 2000) this.trades.pop();
               executedTrades.push(t);
 
-              if (maker.remainingQty === 0) level.orders.shift();
+              if (maker.remainingQty === 0) {
+                level.orders.shift();
+                this.orders.delete(maker.id);
+              }
             }
             if (level.totalQty === 0 || level.orders.length === 0) this.asks.delete(bestAsk);
           }
@@ -1025,9 +1078,13 @@
               this.lastPrice = tradePrice;
               const t = { id: this.tradeId, makerId: maker.id, takerId: order.id, side: 'BUY', price: tradePrice, qty: fill, time: new Date() };
               this.trades.unshift(t);
+              if (this.trades.length > 2000) this.trades.pop();
               executedTrades.push(t);
 
-              if (maker.remainingQty === 0) level.orders.shift();
+              if (maker.remainingQty === 0) {
+                level.orders.shift();
+                this.orders.delete(maker.id);
+              }
             }
             if (level.totalQty === 0 || level.orders.length === 0) this.bids.delete(bestBid);
           }
@@ -1040,6 +1097,7 @@
           }
         }
 
+        if (order.remainingQty && type === "LIMIT") this.orders.set(id, order);
         return { order, trades: executedTrades };
       }
 
@@ -1053,6 +1111,7 @@
           level.orders = level.orders.filter(o => o.id !== id);
           if (level.totalQty === 0 || level.orders.length === 0) book.delete(order.price);
         }
+        this.orders.delete(id);
         order.remainingQty = 0;
         return true;
       }
@@ -1061,7 +1120,71 @@
     // =========================================================================
     // 2. MetaTrader Account & Trade Management State
     // =========================================================================
-    const engine = new MatchingEngineCore();
+    // Order prices use integer ticks. Convert to quoted units only at the UI boundary.
+    const timeframePicker = document.getElementById('chart-timeframe');
+    const frames = new Map();
+    for (const [label,unit,seconds,counts] of [
+      ['Seconds','s',1,[1,5,10,15,30,45]],
+      ['Minutes','m',60,[1,2,3,4,5,6,10,12,15,20,30,45]],
+      ['Hours','h',3600,[1,2,3,4,6,8,12]],
+      ['Days','D',86400,[1,2,3]],
+      ['Weeks','W',604800,[1,2]],
+      ['Months','M',null,[1,3,6]],
+      ['Years','Y',null,[1]]
+    ]) {
+      const group = document.createElement('optgroup');
+      group.label = label;
+      for (const count of counts) {
+        const key = count+unit;
+        const name = (count===1 ? label.slice(0,-1) : label).toLowerCase();
+        group.append(new Option(count+' '+name,key));
+        frames.set(key,seconds ? count*seconds : key);
+      }
+      timeframePicker.append(group);
+    }
+
+    // UTC weeks start Monday. Calendar candles vary in length, including leap years.
+    function candleStart(now,frame) {
+      if (typeof frame === 'number') {
+        const anchor = frame >= 604800 ? 4*86400 : 0;
+        return anchor + Math.floor((now-anchor)/frame)*frame;
+      }
+      const date = new Date(now*1000);
+      const months = frame==='1Y' ? 12 : parseInt(frame,10);
+      const month = Math.floor(date.getUTCMonth()/months)*months;
+      return Date.UTC(date.getUTCFullYear(),month,1)/1000;
+    }
+
+    function createMarket([sym,name,group,region,quote,initialPrice,scale,digits,units]) {
+      const book = new MatchingEngineCore();
+      book.lastPrice = Math.round(initialPrice * scale);
+      return {
+        sym, name, group, region, quote, units, scale, digits,
+        engine:book, high:book.lastPrice, low:book.lastPrice, chartReady:false,
+        series:new Map(Array.from(frames.values(),frame => [frame,[]]))
+      };
+    }
+    const catalog = JSON.parse(document.getElementById('market-catalog').textContent);
+    const universe = catalog.instruments.map(createMarket);
+    const markets = new Map(universe.map(m => [m.sym,m]));
+    let activeMarket = markets.get('BTCUSD');
+    let {engine, series} = activeMarket;
+    const marketPrices = {};
+    function checkpoint() {
+      for (const m of markets.values()) marketPrices[m.sym] = m.engine.lastPrice;
+    }
+    function formatPrice(value, market=activeMarket) {
+      return value === null ? '—' : (value / market.scale).toFixed(market.digits);
+    }
+    function profitAt(position, mark) {
+      const market = markets.get(position.sym);
+      const delta = (mark-position.openPrice) * (position.type==='BUY' ? 1 : -1);
+      // Demo conversions use fixed quote units per USD, except USD-base pairs marked at exit.
+      const conversion = market.group==='Forex' && market.sym.startsWith('USD')
+        ? mark / market.scale : catalog.rates[market.quote];
+      const usd = delta * position.volume * market.units / market.scale / conversion;
+      return Math.round(usd * 100) / 100;
+    }
 
     let account = {
       balance: 10000.00,
@@ -1074,51 +1197,480 @@
       closedHistory: []
     };
 
+    let activeUser = null;
+    let lastSavedState = '';
+    let saving = null;
+    let locked = false;
+    const terminal = Array.from(document.body.children).filter(el => !['auth-screen','save-error'].includes(el.id));
+    terminal.forEach(el => el.inert = true);
+    function fail(message, retry=false) {
+      document.getElementById('retry-save').hidden = !retry;
+      document.getElementById('sync').textContent = 'Paused';
+      locked = true;
+      clearInterval(autoTradeInterval);
+      terminal.forEach(el => el.inert = true);
+      const notice = document.getElementById('save-error');
+      notice.querySelector('span').textContent = message;
+      notice.hidden = false;
+    }
+    window.addEventListener('unhandledrejection', () => fail('Request failed. Check your connection.'));
+    window.addEventListener('error', () => fail('Terminal error. Reload to recover.'));
+    document.addEventListener('keydown', e => {
+      if (activeUser && e.key === 'Escape') closeOrderModal();
+      if (activeUser && !locked && e.key === 'F9') {e.preventDefault();openOrderModal();}
+    });
+    function showBackup(code) {
+      if (!code) return;
+      const box = document.createElement('dialog');
+      box.className = 'backup-dialog';
+      box.setAttribute('aria-label','Save your backup code');
+      const label = document.createElement('label');
+      label.textContent = 'Save your one-time backup code';
+      const value = document.createElement('input');
+      value.readOnly = true;
+      value.value = code;
+      value.addEventListener('focus', () => value.select());
+      label.append(value);
+      const message = document.createElement('p');
+      message.textContent = 'Store this code privately. Use it under Forgot password to recover your demo account. It will only be shown once.';
+      const done = document.createElement('button');
+      done.textContent = 'Continue';
+      done.id = 'backup-done';
+      done.onclick = () => box.close();
+      box.addEventListener('close', () => box.remove());
+      box.append(label,message,done);
+      document.body.append(box);
+      box.showModal();
+    }
+    function busy(value) {
+      document.querySelectorAll('.auth-screen button').forEach(b => b.disabled = value);
+      document.querySelectorAll('.auth-submit').forEach(b => {
+        if (!b.dataset.label) b.dataset.label = b.textContent;
+        b.textContent = value ? 'Connecting…' : b.dataset.label;
+      });
+    }
+
+    function showAuthTab(tab) {
+      for (const name of ['login','register','forgot','reset']) {
+        const form = document.getElementById(name+'-form');
+        form.classList.toggle('hidden',name !== tab);
+        if (name === 'reset' && tab !== name) form.reset();
+      }
+      document.querySelector('#'+tab+'-form input').focus();
+      document.getElementById('auth-login-tab').classList.toggle('active', tab === 'login');
+      document.getElementById('auth-register-tab').classList.toggle('active', tab === 'register');
+    }
+
+    const field = id => document.getElementById(id);
+    field('forgot-link').onclick = () => {
+      field('forgot-email').value = field('login-email').value;
+      showAuthTab('forgot');
+    };
+    field('have-code').onclick = () => showAuthTab('reset');
+    field('new-code').onclick = () => showAuthTab('forgot');
+    for (const name of ['forgot','reset']) {
+      field(name+'-form').addEventListener('submit',async event => {
+        event.preventDefault();
+        if (event.currentTarget.querySelector('button').disabled) return;
+        const error = field(name+'-error');
+        error.textContent = '';
+        if (name==='reset' && field('reset-password').value !== field('reset-confirm').value) {
+          error.textContent = 'Passwords do not match.';
+          field('reset-confirm').focus();
+          return;
+        }
+        busy(true);
+        try {
+          if (name==='forgot') {
+            await api('/api/forgot',{email:field('forgot-email').value});
+            field('reset-note').textContent = 'If this email has an account, check your inbox. The code expires in 15 minutes. Wait a minute before requesting another.';
+            showAuthTab('reset');
+          } else {
+            const resetResult = await api('/api/reset',{code:field('reset-code').value.toLowerCase(),password:field('reset-password').value});
+            field('login-password').value = '';
+            field('login-email').value = field('forgot-email').value;
+            showAuthTab('login');
+            field('login-error').textContent = 'Password changed. Sign in with your new password.';
+            showBackup(resetResult.backup);
+          }
+        } catch (exc) {
+          error.textContent = exc.message;
+        } finally { busy(false); }
+      });
+    }
+
+    function transient(error) {
+      return [429,502,503,504].includes(error.status) || (!error.status &&
+        (error instanceof TypeError || error.name === 'TimeoutError'));
+    }
+    async function api(path,payload) {
+      for (let attempt=0;;attempt++) {
+        try { return await request(path,payload); }
+        catch (error) {
+          if (!['/api/session','/api/state'].includes(path) || !transient(error) || attempt>=2) throw error;
+          await new Promise(resolve => setTimeout(resolve,300*2**attempt+Math.random()*100));
+        }
+      }
+    }
+    async function request(path,payload) {
+      const body = payload === undefined ? undefined : JSON.stringify(payload);
+      const response = await fetch(path, {
+        method: payload === undefined ? 'GET' : 'POST',
+        headers: payload === undefined ? {} : { 'Content-Type': 'application/json' },
+        body,
+        credentials: 'same-origin', signal: AbortSignal.timeout(10000), keepalive: path === '/api/state' && new Blob([body]).size < 60000
+      });
+      if (!response.ok) {
+        const message = response.headers.get('Content-Type')?.includes('application/json')
+          ? (await response.json()).error : 'Service unavailable';
+        throw Object.assign(new Error(message || 'Request failed'), {status:response.status});
+      }
+      return response.json();
+    }
+
+    function accountSnapshot() {
+      return JSON.stringify({account: {
+        balance: account.balance,
+        positions: account.positions,
+        pendingOrders: account.pendingOrders,
+        closedHistory: account.closedHistory
+      }, ticketCounter, activeSymbol:activeMarket.sym, marketPrices});
+    }
+
+    function scheduleSave() {
+      if (!activeUser || locked || saving || accountSnapshot() === lastSavedState) return;
+      document.getElementById('sync').textContent = 'Saving…';
+      saving = flush().then(() => document.getElementById('sync').textContent = 'Saved')
+        .catch(error => fail('Unsaved changes. ' + error.message, transient(error)))
+        .finally(() => { saving = null; scheduleSave(); });
+    }
+    const retrySave = document.getElementById('retry-save');
+    retrySave.addEventListener('click', async () => {
+      retrySave.disabled = true;
+      locked = false;
+      scheduleSave();
+      await saving;
+      retrySave.disabled = false;
+      if (locked) return;
+      document.getElementById('save-error').hidden = true;
+      terminal.forEach(el => el.inert = !modal.classList.contains('hidden') && el!==modal);
+      if (autoTradeInterval) autoTradeInterval = setInterval(stepAlgoEngine,250);
+    });
+    window.addEventListener('online', () => { if (locked && !retrySave.hidden) retrySave.click(); });
+    window.addEventListener('beforeunload', event => {
+      if (activeUser && accountSnapshot() !== lastSavedState) {
+        event.preventDefault();
+        event.returnValue = true;
+      }
+    });
+    let outstanding = null;
+    async function flush() {
+      while (!locked && accountSnapshot() !== lastSavedState) {
+        const snapshot = outstanding ?? accountSnapshot();
+        outstanding = snapshot;
+        const result = await api('/api/state',{state:JSON.parse(snapshot),owner:activeUser.id,revision:activeUser.revision});
+        activeUser.revision = result.revision;
+        lastSavedState = snapshot;
+        outstanding = null;
+      }
+    }
+
+    function enterAccount(user, state) {
+      activeUser = user;
+      terminal.forEach(el => el.inert = false);
+      account = state && state.account ? state.account : {
+        balance: user.deposit, equity: user.deposit, margin: 0,
+        freeMargin: user.deposit, marginLevel: 0,
+        positions: [], pendingOrders: [], closedHistory: []
+      };
+      account.positions ||= [];
+      account.pendingOrders ||= [];
+      account.closedHistory ||= [];
+      ticketCounter = state && Number.isInteger(state.ticketCounter) ? state.ticketCounter : 10001;
+      // Older snapshots held one BTC checkpoint and no symbol on pending/closed rows.
+      for (const row of [...account.pendingOrders,...account.closedHistory]) row.sym ??= 'BTCUSD';
+      for (const m of markets.values()) {
+        const legacy = m.sym==='BTCUSD' ? state?.marketPrice : undefined;
+        m.engine.lastPrice = m.high = m.low = state?.marketPrices?.[m.sym] ?? legacy ?? m.engine.lastPrice;
+      }
+      for (const order of account.pendingOrders) {
+        markets.get(order.sym).engine.processOrder(order.id,order.type.split(' ')[0],'LIMIT',Math.round(order.volume*10),order.price);
+      }
+      for (const m of universe) {
+        initSeedBook(m);
+        updateQuote(m);
+      }
+      selectMarket(state?.activeSymbol ?? 'BTCUSD',false);
+      lastSavedState = accountSnapshot();
+      document.getElementById('account-label').textContent = `${user.first_name} #${user.id} (Demo)`;
+      document.getElementById('leverage-label').textContent = `1:${user.leverage}`;
+      document.getElementById('auth-screen').classList.add('hidden');
+      renderAll();
+    }
+
+    async function submitLogin(event) {
+      event.preventDefault();
+      if (event.target.querySelector("button").disabled) return;
+      busy(true);
+      const error = document.getElementById('login-error');
+      error.textContent = '';
+      try {
+        const result = await api('/api/login', {
+          email: document.getElementById('login-email').value,
+          password: document.getElementById('login-password').value
+        });
+        document.getElementById('login-password').value = '';
+        enterAccount(result.user, result.state);
+      } catch (exc) { error.textContent = exc.message; } finally { busy(false); }
+    }
+
+    async function submitRegister(event) {
+      event.preventDefault();
+      if (event.target.querySelector("button").disabled) return;
+      busy(true);
+      const error = document.getElementById('register-error');
+      error.textContent = '';
+      try {
+        const result = await api('/api/register', {
+          first_name: document.getElementById('reg-first').value,
+          last_name: document.getElementById('reg-last').value,
+          email: document.getElementById('reg-email').value,
+          password: document.getElementById('reg-password').value,
+          phone: document.getElementById('reg-phone').value,
+          hedge: document.getElementById('reg-hedge').checked,
+          account_type: document.getElementById('reg-type').value,
+          deposit: Number(document.getElementById('reg-deposit').value),
+          leverage: Number(document.getElementById('reg-leverage').value),
+          agree: document.getElementById('reg-agree').checked
+        });
+        document.getElementById('reg-password').value = '';
+        enterAccount(result.user, result.state);
+        showBackup(result.backup);
+      } catch (exc) { error.textContent = exc.message; } finally { busy(false); }
+    }
+
+    document.getElementById('retry-logout').addEventListener('click', event => {
+      event.target.hidden = true;
+      locked = false;
+      logout();
+    });
+    async function logout() {
+      if (locked) return;
+      clearInterval(autoTradeInterval);
+      terminal.forEach(el => el.inert = true);
+      checkpoint();
+      scheduleSave();
+      await saving;
+      if (locked) return;
+      try {
+        await api('/api/logout', {});
+        location.reload();
+      } catch (error) {
+        fail('Sign out failed. Check your connection and retry.');
+        document.getElementById('retry-logout').hidden = false;
+      }
+    }
+
+    async function bootstrapAuth() {
+      busy(true);
+      try {
+        const result = await api('/api/session');
+        if (!result.user) return;
+        enterAccount(result.user, result.state);
+      } catch (error) {
+        if (error.status !== 401) fail('Account unavailable. Check your connection.');
+      } finally { busy(false); }
+    }
+
     let ticketCounter = 10001;
     let autoTradeInterval = null;
-    let timeframeSeconds = 1;
+    let timeframe = 1;
     let chartMode = 'candle';
     let showMA = true;
 
-    // Candlestick history: Array of { time, open, high, low, close, volume }
-    let candles = [];
-    let currentCandle = null;
-
-    // Symbols list for Market Watch
-    const symbols = [
-      { sym: 'BTCUSD', bid: 68418, ask: 68422, spread: 4 },
-     { sym: 'ETHUSD', bid: 2539, ask: 2541, spread: 2 },
-     { sym: 'XAUUSD', bid: 2744, ask: 2746, spread: 2 },
-     { sym: 'EURUSD', bid: 1.0844, ask: 1.0846, spread: 2 },
-     { sym: 'GBPUSD', bid: 1.2959, ask: 1.2961, spread: 2 },
-     { sym: 'USDJPY', bid: 152.84, ask: 152.86, spread: 2 },
-     { sym: 'US500', bid: 5819, ask: 5821, spread: 2 },
-     { sym: 'NAS100', bid: 20378, ask: 20382, spread: 4 }
-     ];
-
-    // Initialize initial seed liquidity
-    function initSeedBook() {
-       const base = 68420;
-      for (let i = 1; i <= 6; i++) {
-        engine.processOrder(`seed_b_${i}`, 'BUY', 'LIMIT', Math.floor(Math.random() * 20 + 5), base - i);
-        engine.processOrder(`seed_a_${i}`, 'SELL', 'LIMIT', Math.floor(Math.random() * 20 + 5), base + i);
+    const chartSymbol = document.getElementById('active-symbol-badge');
+    const orderSymbol = document.getElementById('modal-sym');
+    const watch = document.getElementById('market-watch-body');
+    const search = document.getElementById('market-search');
+    const group = document.getElementById('market-group');
+    const groups = ['Forex','Stocks','Commodities','Indices','Crypto','ETFs'];
+    const normalize = value => value.toLowerCase().replace(/[^a-z0-9]/g,'');
+    const aliases = {XAUUSD:'gold xau',XAGUSD:'silver xag',USOIL:'wti crude',UKOIL:'brent',
+      US500:'sp500 spx',NAS100:'nasdaq',NIFTY50:'india50',BTCUSD:'bitcoin',NATGAS:'ngas'};
+    for (const category of groups) {
+      const instruments = universe.filter(m => m.group===category).sort((a,b)=>a.sym.localeCompare(b.sym));
+      group.add(new Option(category+' ('+instruments.length+')',category));
+      for (const picker of [chartSymbol,orderSymbol]) {
+        const section = document.createElement('optgroup');
+        section.label = category;
+        for (const m of instruments) section.append(new Option(m.sym,m.sym));
+        picker.append(section);
       }
-      initCandles(base);
+    }
+    for (const m of universe) {
+      const row = watch.insertRow();
+      row.dataset.symbol = m.sym;
+      m.row = row;
+      m.search = normalize([m.sym,m.name,m.region,m.quote,aliases[m.sym] || ''].join(' '));
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = m.sym;
+      const label = document.createElement('small');
+      label.textContent = m.name;
+      button.append(label);
+      row.title = [m.name,m.region,m.quote].join(' · ');
+      row.insertCell().append(button);
+      row.insertCell().className = 'text-right text-emerald-400';
+      row.insertCell().className = 'text-right text-red-400';
+      row.addEventListener('click',event => {
+        selectMarket(m.sym);
+        if (event.detail && matchMedia('(max-width:1100px)').matches) {
+          chartSymbol.focus({preventScroll:true});
+          chartSymbol.scrollIntoView({block:'start'});
+        }
+      });
+    }
+    let watchStop;
+    function makeTabStop(m) {
+      if (watchStop) watchStop.tabIndex = -1;
+      watchStop = m?.row.querySelector('button');
+      if (watchStop) watchStop.tabIndex = 0;
+    }
+    watch.addEventListener('keydown', event => {
+      if (!['ArrowDown','ArrowUp','Home','End'].includes(event.key)) return;
+      event.preventDefault();
+      const visible = universe.filter(m=>!m.row.hidden);
+      const index = visible.findIndex(m=>m.row.contains(event.target));
+      const offset = event.key==='ArrowDown' ? 1 : -1;
+      const next = event.key==='Home' ? 0 : event.key==='End' ? visible.length-1 : index+offset;
+      if (visible[next]) {
+        makeTabStop(visible[next]);
+        watchStop.focus();
+      }
+    });
+    function filterMarkets() {
+      const words = search.value.trim().split(/\s+/).map(normalize).filter(Boolean);
+      let count = 0;
+      for (const m of universe) {
+        const match = (!group.value || group.value===m.group) && words.every(word=>m.search.includes(word));
+        m.row.hidden = !match;
+        m.row.querySelector('button').tabIndex = -1;
+        if (match) {
+          count++;
+          updateQuote(m);
+        }
+      }
+      watch.closest('.watch-scroll').scrollTop = 0;
+      makeTabStop(universe.find(m=>!m.row.hidden));
+      document.getElementById('market-count').textContent = count+' / '+markets.size;
+      document.getElementById('no-markets').hidden = count!==0;
+    }
+    search.addEventListener('input',filterMarkets);
+    group.addEventListener('change',filterMarkets);
+    search.addEventListener('keydown',event => {
+      if (event.key!=='Enter') return;
+      const matches = universe.filter(m => !m.row.hidden);
+      const selected = matches.find(m=>normalize(m.sym)===normalize(search.value)) ?? matches[0];
+      if (selected) selected.row.querySelector('button').click();
+    });
+    filterMarkets();
+    for (const picker of [chartSymbol,orderSymbol]) {
+      picker.addEventListener('change',() => selectMarket(picker.value));
     }
 
-    function initCandles(basePrice) {
-      const now = Math.floor(Date.now() / 1000);
-      let p = basePrice;
-      for (let i = 40; i >= 0; i--) {
-        const o = p;
-        const delta = (Math.random() - 0.49) * 2;
-        const c = Math.max(10, o + delta);
-        const h = Math.max(o, c) + Math.random() * 1.5;
-        const l = Math.min(o, c) - Math.random() * 1.5;
-        candles.push({ time: now - i * timeframeSeconds, open: o, high: h, low: l, close: c, volume: Math.floor(Math.random() * 40 + 10) });
-        p = c;
+    function selectMarket(sym,save=true) {
+      if (!markets.has(sym) || (save && (locked || !activeUser || activeMarket.sym===sym))) return;
+      activeMarket.row.classList.remove('selected');
+      activeMarket.row.querySelector('button').setAttribute('aria-pressed','false');
+      activeMarket = markets.get(sym);
+      if (!activeMarket.row.hidden) makeTabStop(activeMarket);
+      activeMarket.row.classList.add('selected');
+      activeMarket.row.querySelector('button').setAttribute('aria-pressed','true');
+      ({engine,series} = activeMarket);
+      chartSymbol.value = orderSymbol.value = sym;
+      document.getElementById('depth-symbol').textContent = sym;
+      canvas.setAttribute('aria-label','Simulated '+sym+' prices');
+      for (const id of ['modal-price','modal-sl','modal-tp']) {
+        const input = document.getElementById(id);
+        input.step = input.min = String(1/activeMarket.scale);
+        input.value = id==='modal-price' ? formatPrice(engine.lastPrice) : '';
       }
-      currentCandle = { ...candles[candles.length - 1], volume: 0 };
+      const {name,quote,units,region} = activeMarket;
+      const caption = [sym,name,region,quote].join(' · ');
+      document.getElementById('market-caption').textContent = caption + ' · Simulated';
+      document.getElementById('order-caption').textContent = caption + ' · '+units.toLocaleString('en-US')+' units per lot';
+      if (activeUser && !activeMarket.chartReady) {
+        initCandles(engine.lastPrice,activeMarket);
+        activeMarket.chartReady = true;
+      }
+      checkpoint();
+      if (save) renderAll();
+    }
+
+    // Initialize initial seed liquidity
+    function initSeedBook(m) {
+      const {engine} = m;
+      const base = engine.lastPrice;
+      const bidBase = Math.min(base,engine.getBestAsk() ?? base);
+      const askBase = Math.max(base,engine.getBestBid() ?? base);
+      for (let i = 1; i <= 6; i++) {
+        if (bidBase > i) engine.processOrder('seed_b_'+i, 'BUY', 'LIMIT', Math.floor(Math.random() * 20 + 5), bidBase - i);
+        engine.processOrder('seed_a_'+i, 'SELL', 'LIMIT', Math.floor(Math.random() * 20 + 5), askBase + i);
+      }
+
+    }
+
+    function initCandles(basePrice,m) {
+      const now = Math.floor(Date.now() / 1000);
+      // Sample one shared price path at every required boundary. Older history
+      // gets coarser without simulating decades of individual seconds.
+      const times = new Set([now]);
+      const starts = new Map();
+      for (const frame of m.series.keys()) {
+        const boundaries = [];
+        let time = candleStart(now,frame);
+        for (let i=0;i<100;i++) {
+          times.add(time);
+          boundaries.push(time);
+          time = candleStart(time-1,frame);
+        }
+        starts.set(frame,boundaries);
+      }
+      let price = basePrice;
+      const history = Array.from(times).sort((a,b)=>b-a).map(time => {
+        const close = price;
+        price = Math.max(1,price+Math.floor(Math.random()*3)-1);
+        return {time,open:price,close};
+      }).reverse();
+      for (const [frame,bars] of m.series) {
+        const boundaries = starts.get(frame);
+        for (const tick of history) {
+          if (tick.time === boundaries.at(-1)) {
+            bars.push({time:boundaries.pop(),open:tick.open,high:tick.open,low:tick.open,close:tick.open,volume:0});
+          }
+          if (bars.length) updateBar(bars.at(-1),tick.close,0);
+        }
+      }
+    }
+
+    function updateBar(bar,price,qty) {
+      bar.high = Math.max(bar.high,price);
+      bar.low = Math.min(bar.low,price);
+      bar.close = price;
+      bar.volume += qty;
+    }
+
+    function appendTick(price,qty,now,m) {
+      for (const [frame,bars] of m.series) {
+        const time = candleStart(now,frame);
+        const last = bars.at(-1);
+        if (!last || last.time < time) {
+          bars.push({time,open:price,high:price,low:price,close:price,volume:qty});
+          if (bars.length>100) bars.shift();
+        } else {
+          updateBar(last,price,qty);
+        }
+      }
     }
 
     // =========================================================================
@@ -1132,22 +1684,18 @@
       canvas.width = wrapper.clientWidth * window.devicePixelRatio;
       canvas.height = wrapper.clientHeight * window.devicePixelRatio;
       ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+      drawChart();
     }
-    window.addEventListener('resize', resizeCanvas);
+    let resizeFrame;
+    new ResizeObserver(() => {
+      cancelAnimationFrame(resizeFrame);
+      resizeFrame = requestAnimationFrame(resizeCanvas);
+    }).observe(document.getElementById('chart-wrapper'));
 
-    function updateCandleWithTrade(price, qty) {
-      if (!currentCandle) return;
-      currentCandle.high = Math.max(currentCandle.high, price);
-      currentCandle.low = Math.min(currentCandle.low, price);
-      currentCandle.close = price;
-      currentCandle.volume += qty;
-
-      const now = Math.floor(Date.now() / 1000);
-      if (now - currentCandle.time >= timeframeSeconds) {
-        candles.push({ ...currentCandle });
-        if (candles.length > 100) candles.shift();
-        currentCandle = { time: now, open: price, high: price, low: price, close: price, volume: 0 };
-      }
+    function updateCandleWithTrade(price,qty,m) {
+      m.high = Math.max(m.high,price);
+      m.low = Math.min(m.low,price);
+      if (m.chartReady) appendTick(price,qty,Math.floor(Date.now()/1000),m);
     }
 
     function drawChart() {
@@ -1167,10 +1715,10 @@
         ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
       }
 
-      const allCandles = [...candles, currentCandle].filter(Boolean);
+      const allCandles = series.get(timeframe);
       if (allCandles.length < 2) return;
 
-      const visible = allCandles.slice(-50);
+      const visible = allCandles.slice(-Math.max(2,Math.min(50,Math.floor((w-84)/7))));
       let minP = Math.min(...visible.map(c => c.low));
       let maxP = Math.max(...visible.map(c => c.high));
       if (minP === maxP) { minP -= 1; maxP += 1; }
@@ -1178,16 +1726,21 @@
       minP -= padding;
       maxP += padding;
 
-      const rightAxisWidth = 60;
+      const rightAxisWidth = Math.max(64,formatPrice(engine.lastPrice).length * 7 + 12);
       const chartWidth = w - rightAxisWidth;
-      const candleWidth = Math.max(4, Math.floor(chartWidth / visible.length) - 3);
+      const candleWidth = Math.max(4, (chartWidth-24) / visible.length - 3);
 
       function getY(p) {
         return h - 30 - ((p - minP) / (maxP - minP)) * (h - 60);
       }
 
-      // Draw Candlesticks
-      visible.forEach((c, idx) => {
+      if (chartMode === 'line') {
+        ctx.strokeStyle = '#60a5fa';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        visible.forEach((c,i) => ctx.lineTo(i*(candleWidth+3)+20+candleWidth/2,getY(c.close)));
+        ctx.stroke();
+      } else visible.forEach((c, idx) => {
         const x = idx * (candleWidth + 3) + 20;
         const yOpen = getY(c.open);
         const yClose = getY(c.close);
@@ -1212,13 +1765,15 @@
       });
 
       // Moving Average (SMA 20)
-      if (showMA && visible.length >= 5) {
+      if (showMA && allCandles.length >= 20) {
         ctx.strokeStyle = '#38bdf8';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         let started = false;
         for (let i = 0; i < visible.length; i++) {
-          const slice = visible.slice(Math.max(0, i - 19), i + 1);
+          const end = allCandles.length - visible.length + i + 1;
+          if (end < 20) continue;
+          const slice = allCandles.slice(end - 20,end);
           const ma = slice.reduce((acc, v) => acc + v.close, 0) / slice.length;
           const x = i * (candleWidth + 3) + 20 + candleWidth / 2;
           const y = getY(ma);
@@ -1226,6 +1781,20 @@
           else { ctx.lineTo(x, y); }
         }
         ctx.stroke();
+      }
+
+      // Time axis in UTC, with dates on hourly and longer charts.
+      ctx.font = '10px monospace';
+      ctx.fillStyle = '#a9bad1';
+      const stride = Math.ceil(84/(candleWidth+3));
+      for (let i=0;i<visible.length;i+=stride) {
+        const iso = new Date(visible[i].time*1000).toISOString();
+        const label = typeof timeframe==='string' ? iso.slice(0,7)
+          : timeframe>=86400 ? iso.slice(0,10)
+          : timeframe>=3600 ? iso.slice(5,16).replace('T',' ')
+          : iso.slice(11,timeframe<60 ? 19 : 16);
+        const x = i*(candleWidth+3)+20;
+        if (x+ctx.measureText(label).width < chartWidth) ctx.fillText(label,x,h-7);
       }
 
       // Current Price Line
@@ -1250,7 +1819,7 @@
       ctx.fillRect(chartWidth + 1, curY - 9, rightAxisWidth - 2, 18);
       ctx.fillStyle = '#000';
       ctx.font = 'bold 10px monospace';
-      ctx.fillText(curPrice.toFixed(2), chartWidth + 6, curY + 4);
+      ctx.fillText(formatPrice(curPrice), chartWidth + 6, curY + 4);
 
       // Axis ticks
       ctx.fillStyle = '#64748b';
@@ -1258,59 +1827,106 @@
       for (let i = 0; i < 5; i++) {
         const p = minP + (i / 4) * (maxP - minP);
         const y = getY(p);
-        ctx.fillText(p.toFixed(2), chartWidth + 6, y + 3);
+        ctx.fillText(formatPrice(p), chartWidth + 6, y + 3);
       }
     }
 
     // =========================================================================
     // 4. Order Execution, One-Click Trading & Position Management
     // =========================================================================
-    function quickTrade(side) {
-      const lots = parseFloat(document.getElementById('oct-lot').value) || 1.0;
-      const qty = Math.round(lots * 10);
-      const ticket = ticketCounter++;
+    function quickQuantity() {
+      const lots = Number(document.getElementById('oct-lot').value);
+      if (!Number.isInteger(lots*10) || lots<=0 || lots>1000) return alert('Enter 0.1 to 1000 lots in steps of 0.1.');
+      return Math.round(lots * 10);
+    }
 
-      const res = engine.processOrder(`mkt_${ticket}`, side, 'MARKET', qty);
-      if (res.trades.length > 0) {
-        const fillPrice = res.trades[0].price;
-        account.positions.push({
-          ticket,
-          time: new Date().toLocaleTimeString(),
-          sym: 'BTCUSD',
-          type: side,
-          volume: lots,
-          qty,
-          openPrice: fillPrice,
-          sl: null,
-          tp: null
-        });
-        logJournal(`Order #${ticket} ${side} ${lots} lots filled at ${fillPrice.toFixed(2)}`);
-      }
-      renderAll();
+    function quickTrade(side) {
+      const qty = quickQuantity();
+      if (qty) placeOrder(side,'MARKET',qty);
     }
 
     function quickLimitFromDOM(side) {
-      const price = side === 'BUY' ? (engine.getBestBid() || 68418) - 1 : (engine.getBestAsk() || 68422) + 1;
-      const lots = 1.0;
-      const qty = 10;
+      const price = side === 'BUY' ? Math.max(1,(engine.getBestBid() ?? engine.lastPrice)-1)
+        : (engine.getBestAsk() ?? engine.lastPrice)+1;
+      const qty = quickQuantity();
+      if (qty) placeOrder(side,'LIMIT',qty,price);
+    }
+
+    function recordFill(ticket,type,qty,openPrice,sl,tp,m=activeMarket) {
+      checkpoint();
+      account.positions.push({ticket,type,qty,volume:qty/10,openPrice,sl,tp,
+        time:new Date().toLocaleTimeString(),sym:m.sym});
+      logJournal(m.sym+' Filled #' + ticket + ' ' + type + ' ' + qty/10 + ' lots @ ' + formatPrice(openPrice,m));
+    }
+
+    function settle(trades,m=activeMarket) {
+      for (const trade of trades) {
+        updateCandleWithTrade(trade.price,trade.qty,m);
+        const index = account.pendingOrders.findIndex(o => o.sym===m.sym && o.id === trade.makerId);
+        if (index < 0) continue;
+        const pending = account.pendingOrders[index];
+        const remaining = Math.round(pending.volume*10) - trade.qty;
+        if (remaining) pending.volume = remaining/10;
+        else account.pendingOrders.splice(index,1);
+        recordFill(remaining ? ticketCounter++ : pending.ticket, pending.type.split(' ')[0],
+          trade.qty, trade.price, pending.sl ?? null, pending.tp ?? null,m);
+      }
+    }
+
+    function wouldSelfMatch(side,qty,limit) {
+      if (!account.pendingOrders.length) return false;
+      const buy = side === 'BUY';
+      const book = buy ? engine.asks : engine.bids;
+      const levels = [...book.values()].sort((a,b) => buy ? a.price-b.price : b.price-a.price);
+      for (const level of levels) {
+        if (limit !== null && (buy ? level.price > limit : level.price < limit)) break;
+        for (const maker of level.orders) {
+          if (maker.id.startsWith('lmt_')) return true;
+          qty -= maker.remainingQty;
+          if (qty <= 0) return false;
+        }
+      }
+      return false;
+    }
+
+    function placeOrder(side,type,qty,price=null,sl=null,tp=null) {
+      // Preflight the entire order so a rejection cannot leave a partial fill.
+      if (wouldSelfMatch(side,qty,price)) {
+        alert('This would trade against your own pending order. Cancel it first or change the order.');
+        return false;
+      }
       const ticket = ticketCounter++;
-      engine.processOrder(`lmt_${ticket}`, side, 'LIMIT', qty, price);
-      account.pendingOrders.push({ ticket, id: `lmt_${ticket}`, type: `${side} LIMIT`, volume: lots, price });
-      logJournal(`Pending Order #${ticket} ${side} LIMIT ${lots} lots @ ${price}`);
+      checkpoint();
+      const id = (type === 'LIMIT' ? 'lmt_' : 'mkt_') + ticket;
+      const {order,trades} = engine.processOrder(id,side,type,qty,price);
+      settle(trades);
+      const resting = type === 'LIMIT' && order.remainingQty > 0;
+      if (order.filledQty) {
+        const average = trades.reduce((sum,t) => sum+t.qty*t.price,0)/order.filledQty;
+        recordFill(resting ? ticketCounter++ : ticket,side,order.filledQty,average,sl,tp);
+      }
+      if (resting) {
+        account.pendingOrders.push({ticket,id,sym:activeMarket.sym,type:side+' LIMIT',volume:order.remainingQty/10,price,sl,tp});
+        logJournal(activeMarket.sym+' Pending #' + ticket + ' ' + side + ' @ ' + formatPrice(price));
+      } else {
+        engine.orders.delete(id);
+        if (order.remainingQty) logJournal('Insufficient depth. Cancelled ' + order.remainingQty/10 + ' unfilled lots.');
+      }
+      checkSLTP();
       renderAll();
+      return true;
     }
 
     function closePosition(ticket) {
       const idx = account.positions.findIndex(p => p.ticket === ticket);
       if (idx === -1) return;
       const pos = account.positions[idx];
-      const cur = engine.lastPrice;
-      const diff = pos.type === 'BUY' ? (cur - pos.openPrice) : (pos.openPrice - cur);
-      const profit = diff * pos.volume * 100;
-
-      account.balance += profit;
+      const cur = markets.get(pos.sym).engine.lastPrice;
+      const profit = profitAt(pos,cur);
+      checkpoint();
+      account.balance = Math.round((account.balance+profit)*100)/100;
       account.closedHistory.unshift({
-        ticket: pos.ticket,
+        ticket: pos.ticket, sym:pos.sym,
         closeTime: new Date().toLocaleTimeString(),
         type: pos.type,
         volume: pos.volume,
@@ -1320,7 +1936,7 @@
       });
 
       account.positions.splice(idx, 1);
-      logJournal(`Closed Position #${ticket} | PnL: $${profit.toFixed(2)}`);
+      logJournal(pos.sym+' '+`Closed Position #${ticket} | PnL: $${profit.toFixed(2)}`);
       renderAll();
     }
 
@@ -1328,16 +1944,19 @@
       const idx = account.pendingOrders.findIndex(p => p.ticket === ticket);
       if (idx === -1) return;
       const ord = account.pendingOrders[idx];
-      engine.cancelOrder(ord.id);
+      checkpoint();
+      markets.get(ord.sym).engine.cancelOrder(ord.id);
+      updateQuote(markets.get(ord.sym));
       account.pendingOrders.splice(idx, 1);
-      logJournal(`Cancelled Pending Order #${ticket}`);
+      logJournal(ord.sym+' '+`Cancelled Pending Order #${ticket}`);
       renderAll();
     }
 
     // Check Stop Loss & Take Profit Triggers
-    function checkSLTP(curPrice) {
+    function checkSLTP() {
       for (let i = account.positions.length - 1; i >= 0; i--) {
         const p = account.positions[i];
+        const curPrice = markets.get(p.sym).engine.lastPrice;
         if (p.type === 'BUY') {
           if (p.sl && curPrice <= p.sl) { closePosition(p.ticket); logJournal(`[SL TRIGGER] Position #${p.ticket} hit S/L`); }
           else if (p.tp && curPrice >= p.tp) { closePosition(p.ticket); logJournal(`[TP TRIGGER] Position #${p.ticket} hit T/P`); }
@@ -1351,113 +1970,145 @@
     // =========================================================================
     // 5. Render All MT5 Panels (DOM, Market Watch, Positions, Margin Bar)
     // =========================================================================
+    // Position fields are immutable after opening. Only mark price and P&L move on ticks.
+    let positionRows = [];
+    let pendingKey = null;
+    let historyHead;
+    let historyCount = -1;
+    function updateQuote(m) {
+      if (m.row.hidden) return;
+      const bid = m.engine.getBestBid();
+      const ask = m.engine.getBestAsk();
+      if (m.bid!==bid) m.row.cells[1].textContent = formatPrice(bid,m);
+      if (m.ask!==ask) m.row.cells[2].textContent = formatPrice(ask,m);
+      m.bid = bid;
+      m.ask = ask;
+    }
     function renderAll() {
-      const bb = engine.getBestBid() || 68418;
-      const ba = engine.getBestAsk() || 68422;
-      const spread = Math.max(0, ba - bb);
+      const bb = engine.getBestBid();
+      const ba = engine.getBestAsk();
+      const spread = bb===null || ba===null ? '—' : formatPrice(ba-bb);
+      for (const [key,value] of [['oct-bid-price',bb],['oct-ask-price',ba]]) {
+        const quote = document.getElementById(key);
+        quote.textContent = formatPrice(value);
+        quote.closest('button').disabled = value===null;
+      }
+      document.getElementById('bar-high').textContent = formatPrice(activeMarket.high);
+      document.getElementById('bar-low').textContent = formatPrice(activeMarket.low);
+      document.getElementById('bar-spread').textContent = spread;
+      document.getElementById('dom-spread').textContent = spread;
 
-      // 1. One-Click Trading Widget updates
-      document.getElementById('oct-bid-price').textContent = bb.toFixed(2);
-      document.getElementById('oct-ask-price').textContent = ba.toFixed(2);
-      document.getElementById('bar-spread').textContent = spread.toFixed(2);
-      document.getElementById('dom-spread').textContent = spread.toFixed(2);
-
-      // 2. Market Watch update
-      document.getElementById('market-watch-body').innerHTML = symbols.map((s, idx) => {
-        const bid = idx === 0 ? bb : s.bid;
-        const ask = idx === 0 ? ba : s.ask;
-        return `
-          <tr class="mt-bg-hover cursor-pointer ${idx === 0 ? 'bg-[#1d2635]' : ''}">
-            <td class="py-1 px-2 font-bold ${idx === 0 ? 'text-blue-400' : 'text-gray-300'}">${s.sym}</td>
-            <td class="py-1 px-1 text-right text-emerald-400">${bid.toFixed(idx === 2 ? 4 : 2)}</td>
-            <td class="py-1 px-2 text-right text-red-400">${ask.toFixed(idx === 2 ? 4 : 2)}</td>
-          </tr>
-        `;
-      }).join('');
+      updateQuote(activeMarket);
 
       // 3. Depth of Market (DOM) Ladder
-      const sortedAsks = Array.from(engine.asks.values()).sort((a, b) => b.price - a.price).slice(0, 6);
+      const sortedAsks = Array.from(engine.asks.values()).sort((a, b) => a.price - b.price).slice(0, 6).reverse();
       const maxAskQty = Math.max(1, ...sortedAsks.map(l => l.totalQty));
       document.getElementById('dom-asks').innerHTML = sortedAsks.map(l => {
         const pct = Math.round((l.totalQty / maxAskQty) * 100);
         return `
-          <div class="relative grid grid-cols-3 px-2 py-0.5 hover:bg-red-500/10 cursor-pointer">
+          <div class="relative grid grid-cols-3 px-2 py-0.5 hover:bg-red-500/10">
             <div class="absolute inset-y-0 right-0 dom-ask-bar" style="width: ${pct}%"></div>
             <div></div>
-            <div class="text-center font-bold text-red-400 z-10">${l.price.toFixed(2)}</div>
-            <div class="text-right z-10 text-gray-200">${l.totalQty}</div>
+            <div class="text-center font-bold text-red-400 z-10">${formatPrice(l.price)}</div>
+            <div class="text-right z-10 text-gray-200">${(l.totalQty / 10).toFixed(1)}</div>
           </div>
         `;
-      }).join('') || '<div class="text-center py-2 text-gray-500 text-[10px]">No Asks</div>';
+      }).join('') || '<div class="text-center py-2 text-gray-400 text-[10px]">No Asks</div>';
 
       const sortedBids = Array.from(engine.bids.values()).sort((a, b) => b.price - a.price).slice(0, 6);
       const maxBidQty = Math.max(1, ...sortedBids.map(l => l.totalQty));
       document.getElementById('dom-bids').innerHTML = sortedBids.map(l => {
         const pct = Math.round((l.totalQty / maxBidQty) * 100);
         return `
-          <div class="relative grid grid-cols-3 px-2 py-0.5 hover:bg-emerald-500/10 cursor-pointer">
+          <div class="relative grid grid-cols-3 px-2 py-0.5 hover:bg-emerald-500/10">
             <div class="absolute inset-y-0 left-0 dom-bid-bar" style="width: ${pct}%"></div>
-            <div class="text-left z-10 text-gray-200">${l.totalQty}</div>
-            <div class="text-center font-bold text-emerald-400 z-10">${l.price.toFixed(2)}</div>
+            <div class="text-left z-10 text-gray-200">${(l.totalQty / 10).toFixed(1)}</div>
+            <div class="text-center font-bold text-emerald-400 z-10">${formatPrice(l.price)}</div>
             <div></div>
           </div>
         `;
-      }).join('') || '<div class="text-center py-2 text-gray-500 text-[10px]">No Bids</div>';
+      }).join('') || '<div class="text-center py-2 text-gray-400 text-[10px]">No Bids</div>';
 
       // 4. Open Positions & Dynamic PnL calculation
       let totalFloatingPnL = 0;
       let usedMargin = 0;
-      document.getElementById('positions-table-body').innerHTML = account.positions.map(p => {
-        const cur = engine.lastPrice;
-        const diff = p.type === 'BUY' ? (cur - p.openPrice) : (p.openPrice - cur);
-        const profit = diff * p.volume * 100;
+      const positionsBody = document.getElementById('positions-table-body');
+      const changed = !positionsBody.rows.length || positionRows.length !== account.positions.length ||
+        positionRows.some((position,i) => position !== account.positions[i]);
+      const fragments = account.positions.map((p,i) => {
+        const m = markets.get(p.sym);
+        const cur = m.engine.lastPrice;
+        const profit = profitAt(p,cur);
         totalFloatingPnL += profit;
-        usedMargin += p.volume * 100; // 1:100 leverage estimate
+        usedMargin += p.volume * 10000 / activeUser.leverage;
+        if (!changed) {
+          const cells = positionsBody.rows[i].cells;
+          const mark = formatPrice(cur,m);
+          if (cells[7].textContent !== mark) {
+            cells[7].textContent = mark;
+            cells[8].textContent = (profit >= 0 ? '+$' : '$') + profit.toFixed(2);
+            cells[8].classList.toggle('text-emerald-400',profit >= 0);
+            cells[8].classList.toggle('text-red-400',profit < 0);
+          }
+          return '';
+        }
 
         return `
           <tr class="hover:bg-[#1f2837]">
-            <td class="py-1 px-2 font-mono">#${p.ticket}</td>
+            <td class="py-1 px-2 font-mono">#${p.ticket} ${p.sym}</td>
             <td class="py-1 px-2 text-gray-400">${p.time}</td>
             <td class="py-1 px-2 font-bold ${p.type === 'BUY' ? 'text-emerald-400' : 'text-red-400'}">${p.type}</td>
             <td class="py-1 px-2">${p.volume.toFixed(2)}</td>
-            <td class="py-1 px-2">${p.openPrice.toFixed(2)}</td>
-            <td class="py-1 px-2 text-gray-400">${p.sl ? p.sl.toFixed(2) : '-'}</td>
-            <td class="py-1 px-2 text-gray-400">${p.tp ? p.tp.toFixed(2) : '-'}</td>
-            <td class="py-1 px-2 font-bold text-white">${cur.toFixed(2)}</td>
+            <td class="py-1 px-2">${formatPrice(p.openPrice,m)}</td>
+            <td class="py-1 px-2 text-gray-400">${p.sl ? formatPrice(p.sl,m) : '-'}</td>
+            <td class="py-1 px-2 text-gray-400">${p.tp ? formatPrice(p.tp,m) : '-'}</td>
+            <td class="py-1 px-2 font-bold text-white">${formatPrice(cur,m)}</td>
             <td class="py-1 px-2 text-right font-bold ${profit >= 0 ? 'text-emerald-400' : 'text-red-400'}">${profit >= 0 ? '+' : ''}$${profit.toFixed(2)}</td>
             <td class="py-1 px-2 text-center">
-              <button onclick="closePosition(${p.ticket})" class="px-1.5 py-0.5 rounded bg-red-600/30 hover:bg-red-600 text-red-200 text-[10px]">Close</button>
+              <button data-p="${p.ticket}" class="px-1.5 py-0.5 rounded bg-red-600/30 hover:bg-red-600 text-red-200 text-[10px]">Close</button>
             </td>
           </tr>
         `;
-      }).join('') || '<tr><td colspan="10" class="text-center py-4 text-gray-500 italic">No open market positions</td></tr>';
+      });
+      if (changed) {
+        positionRows = account.positions.slice();
+        positionsBody.innerHTML = fragments.join('') || '<tr><td colspan="10" class="text-center py-4 text-gray-400 italic">No open market positions</td></tr>';
+      }
 
-      // 5. Pending Orders Table
-      document.getElementById('orders-table-body').innerHTML = account.pendingOrders.map(o => `
-        <tr class="hover:bg-[#1f2837]">
-          <td class="py-1 px-2 font-mono">#${o.ticket}</td>
-          <td class="py-1 px-2 font-bold text-blue-400">${o.type}</td>
-          <td class="py-1 px-2">${o.volume.toFixed(2)}</td>
-          <td class="py-1 px-2 font-mono">${o.price.toFixed(2)}</td>
-          <td class="py-1 px-2 text-yellow-400">Placed / Resting</td>
-          <td class="py-1 px-2 text-center">
-            <button onclick="cancelPending(${o.ticket})" class="px-1.5 py-0.5 rounded bg-red-600/30 hover:bg-red-600 text-red-200 text-[10px]">Cancel</button>
-          </td>
-        </tr>
-      `).join('') || '<tr><td colspan="6" class="text-center py-4 text-gray-500 italic">No pending limit orders</td></tr>';
+      // 5. Partial fills change volume even when the order count stays the same.
+      const nextKey = JSON.stringify(account.pendingOrders);
+      if (pendingKey !== nextKey) {
+        pendingKey = nextKey;
+        document.getElementById('orders-table-body').innerHTML = account.pendingOrders.map(o => `
+          <tr class="hover:bg-[#1f2837]">
+            <td class="py-1 px-2 font-mono">#${o.ticket} ${o.sym}</td>
+            <td class="py-1 px-2 font-bold text-blue-400">${o.type}</td>
+            <td class="py-1 px-2">${o.volume.toFixed(2)}</td>
+            <td class="py-1 px-2 font-mono">${formatPrice(o.price,markets.get(o.sym))}</td>
+            <td class="py-1 px-2 text-yellow-400">Placed / Resting</td>
+            <td class="py-1 px-2 text-center">
+              <button data-o="${o.ticket}" class="px-1.5 py-0.5 rounded bg-red-600/30 hover:bg-red-600 text-red-200 text-[10px]">Cancel</button>
+            </td>
+          </tr>
+        `).join('') || '<tr><td colspan="6" class="text-center py-4 text-gray-400 italic">No pending limit orders</td></tr>';
+      }
 
-      // 6. History Table
-      document.getElementById('history-table-body').innerHTML = account.closedHistory.map(h => `
-        <tr class="hover:bg-[#1f2837]">
-          <td class="py-1 px-2 font-mono">#${h.ticket}</td>
-          <td class="py-1 px-2 text-gray-400">${h.closeTime}</td>
-          <td class="py-1 px-2 font-bold ${h.type === 'BUY' ? 'text-emerald-400' : 'text-red-400'}">${h.type}</td>
-          <td class="py-1 px-2">${h.volume.toFixed(2)}</td>
-          <td class="py-1 px-2">${h.openPrice.toFixed(2)}</td>
-          <td class="py-1 px-2">${h.closePrice.toFixed(2)}</td>
-          <td class="py-1 px-2 text-right font-bold ${h.profit >= 0 ? 'text-emerald-400' : 'text-red-400'}">${h.profit >= 0 ? '+' : ''}$${h.profit.toFixed(2)}</td>
-        </tr>
-      `).join('') || '<tr><td colspan="7" class="text-center py-4 text-gray-500 italic">No closed trades</td></tr>';
+      // 6. Closed trades are immutable and prepended to history.
+      if (historyCount !== account.closedHistory.length || historyHead !== account.closedHistory[0]) {
+        historyHead = account.closedHistory[0];
+        historyCount = account.closedHistory.length;
+        document.getElementById('history-table-body').innerHTML = account.closedHistory.map(h => `
+          <tr class="hover:bg-[#1f2837]">
+            <td class="py-1 px-2 font-mono">#${h.ticket} ${h.sym}</td>
+            <td class="py-1 px-2 text-gray-400">${h.closeTime}</td>
+            <td class="py-1 px-2 font-bold ${h.type === 'BUY' ? 'text-emerald-400' : 'text-red-400'}">${h.type}</td>
+            <td class="py-1 px-2">${h.volume.toFixed(2)}</td>
+            <td class="py-1 px-2">${formatPrice(h.openPrice,markets.get(h.sym))}</td>
+            <td class="py-1 px-2">${formatPrice(h.closePrice,markets.get(h.sym))}</td>
+            <td class="py-1 px-2 text-right font-bold ${h.profit >= 0 ? 'text-emerald-400' : 'text-red-400'}">${h.profit >= 0 ? '+' : ''}$${h.profit.toFixed(2)}</td>
+          </tr>
+        `).join('') || '<tr><td colspan="7" class="text-center py-4 text-gray-400 italic">No closed trades</td></tr>';
+      }
 
       // 7. Margin Status Bar Updates
       account.equity = account.balance + totalFloatingPnL;
@@ -1476,17 +2127,37 @@
       document.getElementById('pending-orders-count').textContent = account.pendingOrders.length;
       document.getElementById('history-trades-count').textContent = account.closedHistory.length;
       document.getElementById('info-seq').textContent = engine.seq.toLocaleString();
-      document.getElementById('info-trades').textContent = engine.trades.length.toLocaleString();
-      document.getElementById('info-volume').textContent = `${engine.totalVolume.toLocaleString()} lots`;
+      document.getElementById('info-trades').textContent = engine.tradeId.toLocaleString();
+      document.getElementById('info-volume').textContent = `${(engine.totalVolume / 10).toLocaleString()} lots`;
 
       drawChart();
+      scheduleSave();
     }
 
     // =========================================================================
     // 6. Bot Simulation (Algo Engine)
     // =========================================================================
+    let rotation = 0;
     function stepAlgoEngine() {
-      const mid = engine.lastPrice || 68420;
+      // Always advance exposed books. Rotate other symbols in batches to bound work per tick.
+      const live = new Set([activeMarket]);
+      for (const row of account.positions) live.add(markets.get(row.sym));
+      for (const row of account.pendingOrders) live.add(markets.get(row.sym));
+      for (let i=0;i<24;i++) {
+        live.add(universe[rotation]);
+        rotation = (rotation+1)%universe.length;
+      }
+      for (const market of live) {
+        stepMarket(market);
+        updateQuote(market);
+      }
+      checkSLTP();
+      renderAll();
+    }
+
+    function stepMarket(market) {
+      const {engine} = market;
+      const mid = engine.lastPrice;
       const p = Math.random();
 
       if (p < 0.60) {
@@ -1496,37 +2167,37 @@
         const price = Math.max(1, mid + offset);
         const qty = Math.floor(Math.random() * 20 + 5);
         const res = engine.processOrder(`algo_${Date.now()}`, side, 'LIMIT', qty, price);
-        res.trades.forEach(t => updateCandleWithTrade(t.price, t.qty));
+        settle(res.trades,market);
       } else if (p < 0.85) {
         // Market aggressor
         const side = Math.random() < 0.5 ? 'BUY' : 'SELL';
         const qty = Math.floor(Math.random() * 15 + 5);
         const res = engine.processOrder(`algo_mkt_${Date.now()}`, side, 'MARKET', qty);
-        res.trades.forEach(t => updateCandleWithTrade(t.price, t.qty));
+        settle(res.trades,market);
       } else {
         // Random cancellation
-        const activeOrders = Array.from(engine.orders.values()).filter(o => o.remainingQty > 0);
+        const activeOrders = Array.from(engine.orders.values()).filter(o => !o.id.startsWith("lmt_") && o.remainingQty > 0);
         if (activeOrders.length > 0) {
           const target = activeOrders[Math.floor(Math.random() * activeOrders.length)];
           engine.cancelOrder(target.id);
         }
       }
 
-      checkSLTP(engine.lastPrice);
-      renderAll();
     }
 
     document.getElementById('btn-toggle-algo').addEventListener('click', () => {
       if (autoTradeInterval) {
         clearInterval(autoTradeInterval);
         autoTradeInterval = null;
+        checkpoint();
+        scheduleSave();
         document.getElementById('algo-icon').textContent = '▶';
-        document.getElementById('algo-text').textContent = 'Auto Trading (Algo)';
+        document.getElementById('algo-text').textContent = 'Start simulated market';
         document.getElementById('btn-toggle-algo').className = 'px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-medium flex items-center gap-1 shadow';
       } else {
         autoTradeInterval = setInterval(stepAlgoEngine, 250);
         document.getElementById('algo-icon').textContent = '⏸';
-        document.getElementById('algo-text').textContent = 'Pause Algo Trading';
+        document.getElementById('algo-text').textContent = 'Pause simulated market';
         document.getElementById('btn-toggle-algo').className = 'px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-white font-medium flex items-center gap-1 shadow';
       }
     });
@@ -1546,17 +2217,21 @@
     function logJournal(msg) {
       const el = document.getElementById('journal-logs');
       const time = new Date().toLocaleTimeString();
-      el.innerHTML = `<div><span class="text-gray-500">[${time}]</span> ${msg}</div>` + el.innerHTML;
+      const entry = document.createElement('div');
+      entry.textContent = '[' + time + '] ' + msg;
+      el.prepend(entry);
+      if (el.childElementCount > 150) el.lastElementChild.remove();
     }
 
-    function setTimeframe(tf) {
-      const map = { '1s': 1, '5s': 5, '15s': 15, '1m': 60 };
-      timeframeSeconds = map[tf] || 1;
-      document.querySelectorAll('.tf-btn').forEach(b => {
-        b.className = 'tf-btn px-2 py-0.5 rounded text-[11px] font-medium text-gray-400 hover:text-white';
+    function setTimeframe(key) {
+      timeframe = frames.get(key);
+      timeframePicker.value = key;
+      document.querySelectorAll('.tf-btn').forEach(button => {
+        const active = button.textContent === key;
+        button.setAttribute('aria-pressed',String(active));
+        button.className = 'tf-btn px-2 py-0.5 rounded text-[11px] font-medium ' +
+          (active ? 'text-blue-400 bg-[#181f2a]' : 'text-gray-400 hover:text-white');
       });
-      event.target.className = 'tf-btn px-2 py-0.5 rounded text-[11px] font-medium text-blue-400 bg-[#181f2a]';
-      initCandles(engine.lastPrice);
       drawChart();
     }
 
@@ -1577,12 +2252,29 @@
       drawChart();
     }
 
+    const modal = document.getElementById('order-modal');
+    let openerElement;
+    modal.addEventListener('keydown', e => {
+      if (e.key !== 'Tab') return;
+      const fields = Array.from(modal.querySelectorAll('button,input,select')).filter(x => x.offsetWidth);
+      if (e.target === fields.at(e.shiftKey ? 0 : -1)) {
+        e.preventDefault();
+        fields.at(e.shiftKey ? -1 : 0).focus();
+      }
+    });
     function openOrderModal() {
+      if (!modal.classList.contains('hidden')) return;
+      openerElement = document.activeElement;
+      terminal.forEach(el => el.inert = el !== modal);
       document.getElementById('order-modal').classList.remove('hidden');
-      document.getElementById('modal-price').value = engine.lastPrice.toFixed(0);
+      document.getElementById('modal-type').focus();
+      document.getElementById('modal-price').value = formatPrice(engine.lastPrice);
     }
     function closeOrderModal() {
-      document.getElementById('order-modal').classList.add('hidden');
+      if (modal.classList.contains('hidden')) return;
+      modal.classList.add('hidden');
+      if (!locked) terminal.forEach(el => el.inert = false);
+      openerElement.focus();
     }
     function toggleModalFields() {
       const type = document.getElementById('modal-type').value;
@@ -1591,34 +2283,71 @@
 
     function submitModalOrder(side) {
       const type = document.getElementById('modal-type').value;
-      const lots = parseFloat(document.getElementById('modal-volume').value) || 1.0;
+      const lots = Number(document.getElementById('modal-volume').value);
+      if (!Number.isInteger(lots*10) || lots<=0 || lots>1000) return alert('Check order volume.');
       const qty = Math.round(lots * 10);
-      const price = type === 'LIMIT' ? parseFloat(document.getElementById('modal-price').value) : null;
-      const sl = parseFloat(document.getElementById('modal-sl').value) || null;
-      const tp = parseFloat(document.getElementById('modal-tp').value) || null;
-      const ticket = ticketCounter++;
-
-      if (type === 'MARKET') {
-        const res = engine.processOrder(`mkt_${ticket}`, side, 'MARKET', qty);
-        if (res.trades.length > 0) {
-          const fill = res.trades[0].price;
-          account.positions.push({ ticket, time: new Date().toLocaleTimeString(), sym: 'BTCUSD', type: side, volume: lots, qty, openPrice: fill, sl, tp });
-          logJournal(`[F9 ORDER] #${ticket} ${side} ${lots} lots filled @ ${fill.toFixed(2)}`);
-        }
-      } else {
-        engine.processOrder(`lmt_${ticket}`, side, 'LIMIT', qty, price);
-        account.pendingOrders.push({ ticket, id: `lmt_${ticket}`, type: `${side} LIMIT`, volume: lots, price });
-        logJournal(`[F9 ORDER] #${ticket} Pending ${side} LIMIT ${lots} lots @ ${price}`);
-      }
-      closeOrderModal();
-      renderAll();
+      const optionalPrice = id => {
+        const field = document.getElementById(id);
+        if (!field.value && !field.validity.badInput) return null;
+        const value = field.valueAsNumber * activeMarket.scale;
+        const ticks = Math.round(value);
+        return Math.abs(value-ticks)<1e-7 && field.validity.valid ? ticks : NaN;
+      };
+      const price = type === 'LIMIT' ? optionalPrice('modal-price') : null;
+      if (type === 'LIMIT' && price === null) return alert('Enter a limit price.');
+      const sl = optionalPrice('modal-sl');
+      const tp = optionalPrice('modal-tp');
+      if ([price,sl,tp].some(v => v !== null && (!Number.isInteger(v) || v<=0 || v>=1e12))) return alert('Use positive prices in steps of '+(1/activeMarket.scale)+' for '+activeMarket.sym+'.');
+      const reference = price ?? (side==='BUY' ? engine.getBestAsk() : engine.getBestBid());
+      if (reference === null) return alert('No liquidity. Start the simulated market or place a limit order.');
+      const direction = side==='BUY' ? 1 : -1;
+      if ((sl!==null && direction*(sl-reference)>=0) || (tp!==null && direction*(tp-reference)<=0))
+        return alert('Check stop loss and take profit against the entry price.');
+      if (placeOrder(side,type,qty,price,sl,tp)) closeOrderModal();
     }
 
+    window.addEventListener('pagehide', () => clearInterval(autoTradeInterval));
+    window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
+    document.querySelector('[data-action="showAuthTab-login"]').addEventListener('click', event => showAuthTab('login'));
+    document.querySelector('[data-action="showAuthTab-register"]').addEventListener('click', event => showAuthTab('register'));
+    document.querySelector('[data-action="submitLogin"]').addEventListener('submit', event => submitLogin(event));
+    document.querySelector('[data-action="submitRegister"]').addEventListener('submit', event => submitRegister(event));
+    document.querySelector('[data-action="location.reload"]').addEventListener('click', event => location.reload());
+    document.querySelector('[data-action="logout"]').addEventListener('click', event => logout());
+    document.querySelector('[data-action="openOrderModal"]').addEventListener('click', event => openOrderModal());
+    timeframePicker.addEventListener('change',()=>setTimeframe(timeframePicker.value));
+    document.querySelectorAll('.tf-btn').forEach(button => {
+      button.setAttribute('aria-pressed',String(button.textContent===timeframePicker.value));
+      button.addEventListener('click',()=>setTimeframe(button.textContent));
+    });
+    document.querySelector('[data-action="setChartType-candle"]').addEventListener('click', event => setChartType('candle'));
+    document.querySelector('[data-action="setChartType-line"]').addEventListener('click', event => setChartType('line'));
+    document.querySelector('[data-action="toggleIndicator-ma"]').addEventListener('click', event => toggleIndicator('ma'));
+    document.querySelector('[data-action="quickTrade-SELL"]').addEventListener('click', event => quickTrade('SELL'));
+    document.querySelector('[data-action="quickTrade-BUY"]').addEventListener('click', event => quickTrade('BUY'));
+    document.querySelector('[data-action="quickLimitFromDOM-BUY"]').addEventListener('click', event => quickLimitFromDOM('BUY'));
+    document.querySelector('[data-action="quickLimitFromDOM-SELL"]').addEventListener('click', event => quickLimitFromDOM('SELL'));
+    document.querySelector('[data-action="setBottomTab-trade"]').addEventListener('click', event => setBottomTab('trade'));
+    document.querySelector('[data-action="setBottomTab-orders"]').addEventListener('click', event => setBottomTab('orders'));
+    document.querySelector('[data-action="setBottomTab-history"]').addEventListener('click', event => setBottomTab('history'));
+    document.querySelector('[data-action="setBottomTab-journal"]').addEventListener('click', event => setBottomTab('journal'));
+    document.querySelector('[data-action="closeOrderModal"]').addEventListener('click', event => closeOrderModal());
+    document.querySelector('[data-action="toggleModalFields"]').addEventListener('change', event => toggleModalFields());
+    document.querySelector('[data-action="submitModalOrder-SELL"]').addEventListener('click', event => submitModalOrder('SELL'));
+    document.querySelector('[data-action="submitModalOrder-BUY"]').addEventListener('click', event => submitModalOrder('BUY'));
+    document.getElementById('positions-table-body').addEventListener('click', e => {
+      if (e.target.dataset.p) closePosition(Number(e.target.dataset.p));
+    });
+    document.getElementById('orders-table-body').addEventListener('click', e => {
+      if (e.target.dataset.o) cancelPending(Number(e.target.dataset.o));
+    });
     // Startup initialization
-    initSeedBook();
+    selectMarket("BTCUSD",false);
     resizeCanvas();
     renderAll();
-    logJournal('MetaTrader 5 Web Terminal initialized with Limit Order Book matching engine.');
+    logJournal('Institutional Trader demo terminal initialized.');
+    bootstrapAuth();
   </script>
 </body>
 </html>
+

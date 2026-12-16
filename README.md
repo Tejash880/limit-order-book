@@ -1,3 +1,5 @@
+[Institutional Trader — simulator setup, testing and recovery](sim/DEMO_ACCOUNTS.md)
+
 # Limit Order Book (LOB) Matching Engine
 
 A deterministic, high-throughput, institutional-grade Limit Order Book matching engine written in Python 3.14 (standard library only), with an exhaustive testing suite (unit tests, Hypothesis property-based testing, differential fuzzing, and deterministic replay) and an agent-based market simulator.
@@ -124,10 +126,10 @@ The engine is verified through four complementary testing tiers:
                   └──────────────────────────────────────────────┘
 ```
 
-1. **Unit Tests ([`test_engine_basic.py`](file:///C:/Users/Tejash/.gemini/antigravity/scratch/orderbook/tests/test_engine_basic.py))**:
+1. **Unit Tests ([`test_engine_basic.py`](tests/test_engine_basic.py))**:
    - Parameterized across both `ReferenceEngine` and `MatchingEngine`.
    - Explicitly validates all 12 formal rules: FIFO matching, maker-price execution, multi-level sweeps, empty book edge cases, partial fills, market order cancellations, priority retention/loss on amendments, duplicate rejections, and self-trade acceptance.
-2. **Property-Based Invariant Tests ([`test_invariants.py`](file:///C:/Users/Tejash/.gemini/antigravity/scratch/orderbook/tests/test_invariants.py))**:
+2. **Property-Based Invariant Tests ([`test_invariants.py`](tests/test_invariants.py))**:
    - Uses `hypothesis` to generate randomized sequences of limit orders, market orders, cancels, and amends.
    - Continuously verifies the following core invariants:
      - **Uncrossed Book**: $\text{best\_bid} < \text{best\_ask}$ at all times.
@@ -135,10 +137,10 @@ The engine is verified through four complementary testing tiers:
      - **Non-Negativity**: Zero negative quantities or prices.
      - **Overfill Protection**: $\text{FilledQty} \le \text{OriginalQty}$.
      - **Strict FIFO Ordering**: Monotonically increasing sequence numbers at every resting price level.
-3. **Differential Fuzzing ([`test_differential.py`](file:///C:/Users/Tejash/.gemini/antigravity/scratch/orderbook/tests/test_differential.py))**:
+3. **Differential Fuzzing ([`test_differential.py`](tests/test_differential.py))**:
    - Compares `MatchingEngine` against a deliberately naive `ReferenceEngine` that stores orders in plain Python lists and re-sorts them after every operation.
    - Over **1,000,000 operations across 10 random seeds** were executed, verifying exact data equality across all emitted events, trade IDs, and order book states.
-4. **Deterministic Replay ([`test_replay.py`](file:///C:/Users/Tejash/.gemini/antigravity/scratch/orderbook/tests/test_replay.py))**:
+4. **Deterministic Replay ([`test_replay.py`](tests/test_replay.py))**:
    - Streams input commands to JSONL, executes them, and computes a cryptographic SHA-256 hash of all emitted events.
    - Replays the logged JSONL file from disk into a clean engine instance and proves that the event stream hash and internal state match bit-for-bit.
 
@@ -177,7 +179,7 @@ Profiling with `cProfile` identified that `is_crossed` assertions were triggerin
 
 ## 6. Agent Simulator & Market Dynamics
 
-The engine includes an agent-based simulation harness ([`sim/run_sim.py`](file:///C:/Users/Tejash/.gemini/antigravity/scratch/orderbook/sim/run_sim.py)) modeling interactions between three archetypal market participants:
+The engine includes an agent-based simulation harness ([`sim/run_sim.py`](sim/run_sim.py)) modeling interactions between three archetypal market participants:
 - **`MarketMaker`**: Quotes both sides of the book around the mid-price, utilizing an inventory skew parameter to shade quotes and mean-revert inventory towards zero.
 - **`NoiseTrader`**: Submits uncoordinated liquidity-taking market orders and random limit orders.
 - **`TrendFollower`**: Calculates short-term price momentum via simple moving averages (SMA) and submits aggressive momentum orders.

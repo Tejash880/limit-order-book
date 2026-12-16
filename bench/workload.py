@@ -1,16 +1,18 @@
 """Deterministic seeded workload generator for matching engine benchmarks."""
 
 from __future__ import annotations
+
 import random
-from typing import List, Tuple, Any
-from lob.models import Side, OrderType
+from typing import Any
+
+from lob.models import Side
 
 
 def generate_workload(
     n_ops: int = 1_000_000,
     seed: int = 42,
     initial_mid: int = 1000,
-) -> List[Tuple[Any, ...]]:
+) -> list[tuple[Any, ...]]:
     """Pre-generate a deterministic workload of operations.
 
     Distribution:
@@ -22,8 +24,8 @@ def generate_workload(
         List of pre-constructed tuples to eliminate PRNG overhead during timing.
     """
     rng = random.Random(seed)
-    workload: List[Tuple[Any, ...]] = []
-    active_ids: List[str] = []
+    workload: list[tuple[Any, ...]] = []
+    active_ids: list[str] = []
 
     mid = initial_mid
     order_seq = 0

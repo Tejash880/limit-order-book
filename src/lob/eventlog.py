@@ -1,13 +1,15 @@
 """Event logging, serialization, hashing, and deterministic replay engine."""
 
 from __future__ import annotations
+
 import hashlib
 import json
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
+from typing import Any
 
 from lob.engine import MatchingEngine
-from lob.models import Event, OrderType, Side, event_from_dict
+from lob.models import Event, OrderType, Side
 
 
 def canonical_event_json(event: Event) -> str:
@@ -26,15 +28,18 @@ def hash_events(events: Iterable[Event]) -> str:
     return hasher.hexdigest()
 
 
+from typing import Self
+
+
 class EventLogger:
     """Logs client commands and engine output events to JSONL files."""
 
-    def __init__(self, filepath: Union[str, Path]) -> None:
+    def __init__(self, filepath: str | Path) -> None:
         self.filepath = Path(filepath)
         self.filepath.parent.mkdir(parents=True, exist_ok=True)
-        self._file = open(self.filepath, "w", encoding="utf-8")
+        self._file = self.filepath.open("w", encoding="utf-8")
 
-    def log_command(self, cmd_dict: Dict[str, Any]) -> None:
+    def log_command(self, cmd_dict: dict[str, Any]) -> None:
         """Write a command line to JSONL."""
         self._file.write(json.dumps(cmd_dict, sort_keys=True) + "\n")
         self._file.flush()
@@ -43,20 +48,20 @@ class EventLogger:
         if not self._file.closed:
             self._file.close()
 
-    def __enter__(self) -> EventLogger:
+    def __enter__(self) -> Self:
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+    def __exit__(self, exc_type: object, exc_val: object, exc_tb: object) -> None:
         self.close()
 
 
 class EventReplayer:
     """Replays commands from a JSONL log file into a fresh MatchingEngine."""
 
-    def __init__(self, filepath: Union[str, Path]) -> None:
+    def __init__(self, filepath: str | Path) -> None:
         self.filepath = Path(filepath)
 
-    def replay(self, engine: Optional[MatchingEngine] = None) -> Tuple[MatchingEngine, List[Event], str]:
+    def replay(self, engine: MatchingEngine | None = None) -> tuple[MatchingEngine, list[Event], str]:
         """Replay all commands in the file.
 
         Returns:
@@ -65,7 +70,7 @@ class EventReplayer:
         if engine is None:
             engine = MatchingEngine()
 
-        all_events: List[Event] = []
+        all_events: list[Event] = []
         with open(self.filepath, "r", encoding="utf-8") as f:
             for line_num, line in enumerate(f, start=1):
                 line = line.strip()

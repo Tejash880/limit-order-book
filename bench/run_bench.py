@@ -1,33 +1,35 @@
 """Benchmark suite for measuring matching engine throughput and latency percentiles."""
 
 from __future__ import annotations
+
 import argparse
 import cProfile
 import io
-import pstats
 import platform
+import pstats
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 # Ensure 'src' and project root are in sys.path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from typing import List, Tuple
+
+from bench.workload import generate_workload
 from lob.engine import MatchingEngine
 from lob.models import OrderType
-from bench.workload import generate_workload
 
 
 def run_benchmark(
-    workload: List[Tuple],
+    workload: list[tuple[Any, ...]],
     record_latencies: bool = True,
-) -> Tuple[float, float, dict]:
+) -> tuple[float, float, dict[str, float]]:
     """Execute pre-generated workload on MatchingEngine and measure latency."""
     engine = MatchingEngine()
-    latencies_ns: List[int] = [] if record_latencies else []
+    latencies_ns: list[int] = []
 
     total_ops = len(workload)
     perf_ns = time.perf_counter_ns
@@ -79,7 +81,7 @@ def run_benchmark(
     return total_time_sec, throughput, percentiles
 
 
-def profile_engine(workload: List[Tuple], top_n: int = 15) -> str:
+def profile_engine(workload: list[tuple[Any, ...]], top_n: int = 15) -> str:
     """Run cProfile on the workload to identify top CPU bottlenecks."""
     pr = cProfile.Profile()
     pr.enable()
@@ -101,7 +103,7 @@ def profile_engine(workload: List[Tuple], top_n: int = 15) -> str:
     return s.getvalue()
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description="LOB Engine Benchmark")
     parser.add_argument("--ops", type=int, default=1_000_000, help="Number of operations")
     parser.add_argument("--seed", type=int, default=42, help="Workload PRNG seed")
@@ -112,7 +114,7 @@ def main():
     print(f"Python: {platform.python_version()} ({platform.python_implementation()})")
     print(f"Generating deterministic workload ({args.ops:,} ops, seed={args.seed})...")
     workload = generate_workload(n_ops=args.ops, seed=args.seed)
-    print(f"Workload ready. Running benchmark...")
+    print("Workload ready. Running benchmark...")
 
     total_time, throughput, percentiles = run_benchmark(workload, record_latencies=True)
 

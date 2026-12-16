@@ -1,9 +1,11 @@
 """Agent-based simulation bots interacting with the matching engine."""
 
 from __future__ import annotations
+
 import random
-from typing import Dict, List, Optional, Tuple, Any
-from lob.models import Side, OrderType
+from typing import Any
+
+from lob.models import Side
 
 
 class BaseBot:
@@ -13,10 +15,10 @@ class BaseBot:
         self.bot_id = bot_id
         self.cash: int = initial_cash
         self.inventory: int = 0  # Net position in lots/shares
-        self.history_time: List[int] = []
-        self.history_pnl: List[int] = []
-        self.history_inventory: List[int] = []
-        self.active_order_ids: List[str] = []
+        self.history_time: list[int] = []
+        self.history_pnl: list[int] = []
+        self.history_inventory: list[int] = []
+        self.active_order_ids: list[str] = []
 
     def pnl(self, mark_price: int) -> int:
         """Mark-to-market PnL = Cash + Inventory * MarkPrice."""
@@ -44,23 +46,23 @@ class MarketMaker(BaseBot):
         super().__init__(bot_id)
         self.half_spread = half_spread
         self.max_inventory = max_inventory
-        self.last_bid_id: Optional[str] = None
-        self.last_ask_id: Optional[str] = None
+        self.last_bid_id: str | None = None
+        self.last_ask_id: str | None = None
 
     def decide(
         self,
         step: int,
-        best_bid: Optional[int],
-        best_ask: Optional[int],
+        best_bid: int | None,
+        best_ask: int | None,
         last_price: int,
-    ) -> List[Tuple[str, Any]]:
+    ) -> list[tuple[Any, ...]]:
         """Generate cancel and quote actions.
 
         Inventory Skew:
         - If long inventory (inventory > 0): lower bids and lower asks to unload inventory.
         - If short inventory (inventory < 0): raise bids and raise asks to cover.
         """
-        actions = []
+        actions: list[tuple[Any, ...]] = []
         mid = (best_bid + best_ask) // 2 if (best_bid and best_ask) else last_price
 
         # Inventory shade factor
@@ -99,11 +101,11 @@ class NoiseTrader(BaseBot):
     def decide(
         self,
         step: int,
-        best_bid: Optional[int],
-        best_ask: Optional[int],
+        best_bid: int | None,
+        best_ask: int | None,
         last_price: int,
-    ) -> List[Tuple[str, Any]]:
-        actions = []
+    ) -> list[tuple[Any, ...]]:
+        actions: list[tuple[Any, ...]] = []
         p = self.rng.random()
         side = Side.BUY if self.rng.random() < 0.50 else Side.SELL
         qty = self.rng.randint(1, 15)
@@ -134,7 +136,7 @@ class TrendFollower(BaseBot):
     def __init__(self, bot_id: str, lookback: int = 15) -> None:
         super().__init__(bot_id)
         self.lookback = lookback
-        self.price_history: List[int] = []
+        self.price_history: list[int] = []
 
     def observe_price(self, price: int) -> None:
         self.price_history.append(price)
@@ -144,16 +146,16 @@ class TrendFollower(BaseBot):
     def decide(
         self,
         step: int,
-        best_bid: Optional[int],
-        best_ask: Optional[int],
+        best_bid: int | None,
+        best_ask: int | None,
         last_price: int,
-    ) -> List[Tuple[str, Any]]:
+    ) -> list[tuple[Any, ...]]:
         self.observe_price(last_price)
         if len(self.price_history) < self.lookback:
             return []
 
         recent_sma = sum(self.price_history[-self.lookback:]) / self.lookback
-        actions = []
+        actions: list[tuple[Any, ...]] = []
 
         # Buy when price crosses above SMA, Sell when below
         if last_price > recent_sma + 1.0 and self.inventory < 40:
