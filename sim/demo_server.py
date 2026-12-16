@@ -222,6 +222,9 @@ def verify_password(password: str, stored: str) -> bool:
         return False
 
 
+SYMBOLS = frozenset({"BTCUSD", "ETHUSD", "XAUUSD", "EURUSD", "GBPUSD", "USDJPY", "US500", "NAS100"})
+
+
 def check_state(state: dict[str, Any]) -> None:
     account = state["account"]
     counter = state.get("ticketCounter")
@@ -229,7 +232,15 @@ def check_state(state: dict[str, Any]) -> None:
         price = state["marketPrice"]
         if type(price) is not int or not 0 < price < 10**15:
             raise ValueError("Invalid market price")
-    if set(state) - {"marketPrice"} != {"account","ticketCounter"} or type(counter) is not int or not 10001 <= counter <= 2**53-1:
+    multi = "marketPrices" in state or "activeSymbol" in state
+    if multi:
+        prices = state.get("marketPrices")
+        active = state.get("activeSymbol")
+        if not isinstance(prices, dict) or set(prices) != SYMBOLS or not isinstance(active, str) or active not in SYMBOLS:
+            raise ValueError("Invalid instrument selection")
+        if "marketPrice" in state or any(type(v) is not int or not 0 < v < 10**15 for v in prices.values()):
+            raise ValueError("Invalid instrument prices")
+    if set(state) - {"marketPrice","marketPrices","activeSymbol"} != {"account","ticketCounter"} or type(counter) is not int or not 10001 <= counter <= 2**53-1:
         raise ValueError("Invalid ticket counter")
     if set(account) != {"positions","pendingOrders","closedHistory","balance"}:
         raise ValueError("Invalid account fields")
@@ -253,6 +264,8 @@ def check_state(state: dict[str, Any]) -> None:
                 expected = "id price sl tp"
             else:
                 expected = fields
+            if multi and group != "positions":
+                expected += " sym"
             if not isinstance(row,dict) or set(row)!=set(expected.split()) | {"ticket","type","volume"}:
                 raise ValueError("Invalid trade fields")
             ticket = row["ticket"]
@@ -264,7 +277,8 @@ def check_state(state: dict[str, Any]) -> None:
                 raise ValueError("Invalid side")
             if pending and row["id"] != f"lmt_{ticket}":
                 raise ValueError("Invalid order")
-            if row.get("sym","BTCUSD") != "BTCUSD":
+            symbol = row.get("sym", "BTCUSD")
+            if not isinstance(symbol, str) or symbol not in SYMBOLS or (not multi and symbol != "BTCUSD"):
                 raise ValueError("Invalid symbol")
             for key in ("time","closeTime"):
                 if key in row and not re.fullmatch(r"[\w\s:.,\u200e\u200f]+",row[key]) :

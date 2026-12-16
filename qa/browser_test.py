@@ -14,7 +14,7 @@ from selenium.common.exceptions import StaleElementReferenceException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support import expected_conditions as conditions
-from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support.ui import Select, WebDriverWait
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from sim import demo_server as demo
@@ -210,6 +210,7 @@ def run() -> None:
                     const history = document.querySelector('#history-table-body tr');
                     close.focus();
                     engine.lastPrice += 1;
+                    updateCandleWithTrade(engine.lastPrice,1,activeMarket);
                     renderAll();
                     const cells = close.closest("tr").cells;
                     return document.activeElement === close && cells[7].textContent===engine.lastPrice.toFixed(2) &&
@@ -220,6 +221,70 @@ def run() -> None:
                     for (let i=1;i<=8;i++) engine.processOrder('deep'+i,'SELL','LIMIT',1,70000+i);
                     renderAll();
                     return document.getElementById('dom-asks').textContent.includes('60001.00');
+                """)
+                symbols = ["BTCUSD","ETHUSD","XAUUSD","EURUSD","GBPUSD","USDJPY","US500","NAS100"]
+                assert [item.text for item in Select(el("active-symbol-badge")).options]==symbols
+                for symbol in symbols:
+                    click(f"tr[data-symbol='{symbol}'] button")
+                    assert el("active-symbol-badge").get_attribute("value")==symbol
+                    assert el("depth-symbol").text==symbol
+                    assert symbol in str(el("chart-canvas").get_attribute("aria-label"))
+                    assert browser.execute_script("""
+                        const row=document.querySelector('#market-watch-body .selected');
+                        return row.dataset.symbol===arguments[0] && engine===markets.get(arguments[0]).engine &&
+                            row.cells[2].textContent===document.getElementById('oct-ask-price').textContent &&
+                            series.get(timeframeSeconds).at(-1).close===engine.lastPrice;
+                    """,symbol)
+                Select(el("active-symbol-badge")).select_by_value("ETHUSD")
+                click("[data-action=openOrderModal]")
+                assert el("modal-sym").get_attribute("value")=="ETHUSD"
+                el("modal-sl").send_keys("2500")
+                Select(el("modal-sym")).select_by_value("EURUSD")
+                assert not el("modal-sl").get_attribute("value")
+                Select(el("modal-type")).select_by_value("LIMIT")
+                assert el("modal-price").get_attribute("step")=="0.0001"
+                el("modal-price").clear()
+                el("modal-price").send_keys("1.0801")
+                el("modal-sl").send_keys("1.0750")
+                el("modal-tp").send_keys("1.0900")
+                click("[data-action=submitModalOrder-BUY]")
+                assert browser.execute_script("return account.pendingOrders.map(o=>[o.sym,o.price,o.sl,o.tp])")==[
+                    ["EURUSD",10801,10750,10900]]
+                # A 0.1-lot order fits inside even the smallest seeded quote.
+                el("oct-lot").clear()
+                el("oct-lot").send_keys("0.1")
+                assert el("oct-ask-price").text=="1.0846"
+                click("[data-action=quickTrade-BUY]")
+                assert el("open-positions-count").text=="4"
+                Select(el("active-symbol-badge")).select_by_value("XAUUSD")
+                click("[data-action=quickTrade-SELL]")
+                wait.until(lambda d: el("sync").text=="Saved")
+                browser.refresh()
+                wait.until(lambda d: el("open-positions-count").text=="5")
+                assert el("active-symbol-badge").get_attribute("value")=="XAUUSD"
+                assert browser.execute_script("return account.positions[3].qty")==1
+                assert browser.execute_script("return account.positions[3].openPrice")==10846
+                assert browser.execute_script("""
+                    const positions=account.positions;
+                    return positions[3].sym==='EURUSD' && positions[4].sym==='XAUUSD' &&
+                        markets.get('EURUSD').engine.orders.has(account.pendingOrders[0].id) &&
+                        !engine.orders.has(account.pendingOrders[0].id) &&
+                        document.querySelectorAll('#positions-table-body tr')[3].cells[7].textContent==='1.0846';
+                """)
+                el("tab-btn-orders").click()
+                assert "1.0801" in el("orders-table-body").text and "EURUSD" in el("orders-table-body").text
+                click("#orders-table-body button")
+                assert browser.execute_script("return ![...markets.get('EURUSD').engine.orders.keys()].some(id=>id.startsWith('lmt_'))")
+                el("tab-btn-trade").click()
+                click("#positions-table-body tr:nth-child(4) button")
+                assert browser.execute_script("return [account.closedHistory[0].sym,account.closedHistory[0].closePrice]")==["EURUSD",10846]
+                Select(el("active-symbol-badge")).select_by_value("BTCUSD")
+                wait.until(lambda d: el("sync").text=="Saved")
+                print("Eight instruments, FX orders, switching, persistence, cross-market close and cancel passed",flush=True)
+                assert browser.execute_script("""
+                    const fx = {sym:'EURUSD',type:'BUY',volume:1,openPrice:10845};
+                    return profitAt(fx,10846)===10 && profitAt({...fx,type:'SELL'},10846)===-10 &&
+                        profitAt({...fx,sym:'USDJPY',openPrice:15284},15285)===6.54;
                 """)
                 before = browser.execute_script("return engine.seq")
                 click("#btn-toggle-algo")

@@ -108,6 +108,21 @@ class DemoAccountTests(unittest.TestCase):
             with self.subTest(price=invalid), self.assertRaises(ValueError):
                 demo.check_state({**state, "marketPrice":invalid})
 
+    def test_multi_market_snapshots(self) -> None:
+        prices = dict.fromkeys(demo.SYMBOLS, 10000)
+        order = {"ticket":10001, "type":"BUY LIMIT", "id":"lmt_10001", "price":10844, "volume":0.1, "sym":"EURUSD"}
+        state: dict[str, Any] = {"account":{"balance":100,"positions":[],"pendingOrders":[order],"closedHistory":[]},
+                                 "ticketCounter":10002, "marketPrices":prices, "activeSymbol":"ETHUSD"}
+        demo.check_state(state)
+        changes: dict[str, Any]
+        for changes in ({"activeSymbol":"UNKNOWN"}, {"activeSymbol":[]}, {"marketPrices":{}},
+                        {"marketPrices":{**prices,"EURUSD":False}}, {"marketPrice":123}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                demo.check_state({**state, **changes})
+        for invalid in ("UNKNOWN", None, 123):
+            with self.assertRaises(ValueError):
+                demo.check_state({**state, "account":{**state["account"], "pendingOrders":[{**order, "sym":invalid}]}})
+
     def test_bad_snapshots(self) -> None:
         import random
         rng = random.Random(42)
