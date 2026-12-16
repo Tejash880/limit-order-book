@@ -83,17 +83,35 @@ def run() -> None:
                         assert not el("order-modal").is_displayed()
                         assert browser.switch_to.active_element.get_attribute("data-action")=="openOrderModal"
                     assert el("open-positions-count").text=="0"
-                    history = browser.execute_script("return series.get(timeframeSeconds)")
+                    history = browser.execute_script("return series.get(timeframe)")
                     assert any(bar["open"]!=bar["close"] for bar in history)
                     original = browser.execute_script("return canvas.toDataURL()")
                     click("#ct-line")
                     assert browser.execute_script("return canvas.toDataURL()") != original
                     click("#ct-candle")
                     click("[data-action=setTimeframe-1m]")
-                    assert browser.execute_script("return series.get(timeframeSeconds).at(-1).close")==history[-1]["close"]
-                    assert browser.execute_script("return timeframeSeconds")==60
+                    assert browser.execute_script("return series.get(timeframe).at(-1).close")==history[-1]["close"]
+                    assert browser.execute_script("return timeframe")==60
+                    picker = Select(el("chart-timeframe"))
+                    assert len(picker.options)==34
+                    assert browser.execute_script("""
+                        const leap = Date.UTC(2024,1,29,23,59,59)/1000;
+                        return candleStart(leap,'1M')===Date.UTC(2024,1,1)/1000 &&
+                          candleStart(leap+1,'1M')===leap+1 &&
+                          candleStart(leap,604800)===Date.UTC(2024,1,26)/1000 &&
+                          candleStart(leap,'1Y')===Date.UTC(2024,0,1)/1000 &&
+                          Array.from(series).every(([frame,bars])=>
+                            bars.length===100 && bars.at(-1).close===engine.lastPrice &&
+                            bars.every((b,i)=>b.time===candleStart(b.time,frame) &&
+                              (!i || bars[i-1].time===candleStart(b.time-1,frame)) &&
+                              b.low<=Math.min(b.open,b.close) && b.high>=Math.max(b.open,b.close)));
+                    """)
+                    for key in ["30s","15m","4h","1D","1W","1M","3M","1Y"]:
+                        picker.select_by_value(key)
+                        assert browser.execute_script("return timeframe===frames.get(arguments[0])",key)
+                        assert browser.execute_script("return canvas.toDataURL()") != original
                     click("[data-action=setTimeframe-1s]")
-                    assert browser.execute_script("return series.get(timeframeSeconds)") == history
+                    assert browser.execute_script("return series.get(timeframe)") == history
                     assert browser.execute_script("return chartMode") == "candle"
                     if name=="Alpha":
                         click("button[data-action^='quickTrade'][data-action*='BUY']")
@@ -260,7 +278,7 @@ def run() -> None:
                         const row=document.querySelector('#market-watch-body .selected');
                         return row.dataset.symbol===arguments[0] && engine===markets.get(arguments[0]).engine &&
                             row.cells[2].textContent===document.getElementById('oct-ask-price').textContent &&
-                            series.get(timeframeSeconds).at(-1).close===engine.lastPrice;
+                            series.get(timeframe).at(-1).close===engine.lastPrice;
                     """,symbol)
                 Select(el("active-symbol-badge")).select_by_value("ETHUSD")
                 click("[data-action=openOrderModal]")

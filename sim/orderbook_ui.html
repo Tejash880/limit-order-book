@@ -256,6 +256,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
         <button data-action="setTimeframe-15s" class="tf-btn px-2 py-0.5 rounded text-[11px] font-medium text-gray-400 hover:text-white">15s</button>
         <button data-action="setTimeframe-1m" class="tf-btn px-2 py-0.5 rounded text-[11px] font-medium text-gray-400 hover:text-white">1m</button>
       </div>
+      <select class="instrument" id="chart-timeframe" aria-label="Chart timeframe" title="Chart timeframe · UTC"></select>
 
       <div class="h-4 w-px bg-gray-700 mx-2"></div>
 
@@ -1120,13 +1121,47 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
     // 2. MetaTrader Account & Trade Management State
     // =========================================================================
     // Order prices use integer ticks. Convert to quoted units only at the UI boundary.
+    const timeframePicker = document.getElementById('chart-timeframe');
+    const frames = new Map();
+    for (const [label,unit,seconds,counts] of [
+      ['Seconds','s',1,[1,5,10,15,30,45]],
+      ['Minutes','m',60,[1,2,3,4,5,6,10,12,15,20,30,45]],
+      ['Hours','h',3600,[1,2,3,4,6,8,12]],
+      ['Days','D',86400,[1,2,3]],
+      ['Weeks','W',604800,[1,2]],
+      ['Months','M',null,[1,3,6]],
+      ['Years','Y',null,[1]]
+    ]) {
+      const group = document.createElement('optgroup');
+      group.label = label;
+      for (const count of counts) {
+        const key = count+unit;
+        const name = (count===1 ? label.slice(0,-1) : label).toLowerCase();
+        group.append(new Option(count+' '+name,key));
+        frames.set(key,seconds ? count*seconds : key);
+      }
+      timeframePicker.append(group);
+    }
+
+    // UTC weeks start Monday. Calendar candles vary in length, including leap years.
+    function candleStart(now,frame) {
+      if (typeof frame === 'number') {
+        const anchor = frame >= 604800 ? 4*86400 : 0;
+        return anchor + Math.floor((now-anchor)/frame)*frame;
+      }
+      const date = new Date(now*1000);
+      const months = frame==='1Y' ? 12 : parseInt(frame,10);
+      const month = Math.floor(date.getUTCMonth()/months)*months;
+      return Date.UTC(date.getUTCFullYear(),month,1)/1000;
+    }
+
     function createMarket([sym,name,group,region,quote,initialPrice,scale,digits,units]) {
       const book = new MatchingEngineCore();
       book.lastPrice = Math.round(initialPrice * scale);
       return {
         sym, name, group, region, quote, units, scale, digits,
         engine:book, high:book.lastPrice, low:book.lastPrice, chartReady:false,
-        series:new Map([1,5,15,60].map(seconds => [seconds,[]]))
+        series:new Map(Array.from(frames.values(),frame => [frame,[]]))
       };
     }
     const catalog = JSON.parse(document.getElementById('market-catalog').textContent);
@@ -1449,7 +1484,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
 
     let ticketCounter = 10001;
     let autoTradeInterval = null;
-    let timeframeSeconds = 1;
+    let timeframe = 1;
     let chartMode = 'candle';
     let showMA = true;
 
@@ -1587,34 +1622,53 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
 
     function initCandles(basePrice,m) {
       const now = Math.floor(Date.now() / 1000);
-      // Seed each interval from the same simulated history, ending at the opening price.
-      let price = basePrice;
-      const history = [];
-      for (let i=1;i<=3000;i++) {
-        history.push(price);
-        price = Math.max(1,price+Math.floor(Math.random()*3)-1);
+      // Sample one shared price path at every required boundary. Older history
+      // gets coarser without simulating decades of individual seconds.
+      const times = new Set([now]);
+      const starts = new Map();
+      for (const frame of m.series.keys()) {
+        const boundaries = [];
+        let time = candleStart(now,frame);
+        for (let i=0;i<100;i++) {
+          times.add(time);
+          boundaries.push(time);
+          time = candleStart(time-1,frame);
+        }
+        starts.set(frame,boundaries);
       }
-      history.reverse().forEach((value,index) => {
-        const second = now-history.length+index;
-        // Give the simulated opening history the same intra-second movement as playback.
-        appendTick(index ? history[index-1] : value,0,second,m);
-        appendTick(value,0,second,m);
-      });
-      appendTick(basePrice,0,now,m);
+      let price = basePrice;
+      const history = Array.from(times).sort((a,b)=>b-a).map(time => {
+        const close = price;
+        price = Math.max(1,price+Math.floor(Math.random()*3)-1);
+        return {time,open:price,close};
+      }).reverse();
+      for (const [frame,bars] of m.series) {
+        const boundaries = starts.get(frame);
+        for (const tick of history) {
+          if (tick.time === boundaries.at(-1)) {
+            bars.push({time:boundaries.pop(),open:tick.open,high:tick.open,low:tick.open,close:tick.open,volume:0});
+          }
+          if (bars.length) updateBar(bars.at(-1),tick.close,0);
+        }
+      }
+    }
+
+    function updateBar(bar,price,qty) {
+      bar.high = Math.max(bar.high,price);
+      bar.low = Math.min(bar.low,price);
+      bar.close = price;
+      bar.volume += qty;
     }
 
     function appendTick(price,qty,now,m) {
-      for (const [seconds,bars] of m.series) {
-        const time = now - now % seconds;
+      for (const [frame,bars] of m.series) {
+        const time = candleStart(now,frame);
         const last = bars.at(-1);
         if (!last || last.time < time) {
           bars.push({time,open:price,high:price,low:price,close:price,volume:qty});
           if (bars.length>100) bars.shift();
         } else {
-          last.high = Math.max(last.high,price);
-          last.low = Math.min(last.low,price);
-          last.close = price;
-          last.volume += qty;
+          updateBar(last,price,qty);
         }
       }
     }
@@ -1661,7 +1715,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
         ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
       }
 
-      const allCandles = series.get(timeframeSeconds);
+      const allCandles = series.get(timeframe);
       if (allCandles.length < 2) return;
 
       const visible = allCandles.slice(-Math.max(2,Math.min(50,Math.floor((w-84)/7))));
@@ -1727,6 +1781,20 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
           else { ctx.lineTo(x, y); }
         }
         ctx.stroke();
+      }
+
+      // Time axis in UTC, with dates on hourly and longer charts.
+      ctx.font = '10px monospace';
+      ctx.fillStyle = '#a9bad1';
+      const stride = Math.ceil(84/(candleWidth+3));
+      for (let i=0;i<visible.length;i+=stride) {
+        const iso = new Date(visible[i].time*1000).toISOString();
+        const label = typeof timeframe==='string' ? iso.slice(0,7)
+          : timeframe>=86400 ? iso.slice(0,10)
+          : timeframe>=3600 ? iso.slice(5,16).replace('T',' ')
+          : iso.slice(11,timeframe<60 ? 19 : 16);
+        const x = i*(candleWidth+3)+20;
+        if (x+ctx.measureText(label).width < chartWidth) ctx.fillText(label,x,h-7);
       }
 
       // Current Price Line
@@ -2155,13 +2223,15 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       if (el.childElementCount > 150) el.lastElementChild.remove();
     }
 
-    function setTimeframe(tf, event) {
-      const map = { '1s': 1, '5s': 5, '15s': 15, '1m': 60 };
-      timeframeSeconds = map[tf] || 1;
-      document.querySelectorAll('.tf-btn').forEach(b => {
-        b.className = 'tf-btn px-2 py-0.5 rounded text-[11px] font-medium text-gray-400 hover:text-white';
+    function setTimeframe(key) {
+      timeframe = frames.get(key);
+      timeframePicker.value = key;
+      document.querySelectorAll('.tf-btn').forEach(button => {
+        const active = button.textContent === key;
+        button.setAttribute('aria-pressed',String(active));
+        button.className = 'tf-btn px-2 py-0.5 rounded text-[11px] font-medium ' +
+          (active ? 'text-blue-400 bg-[#181f2a]' : 'text-gray-400 hover:text-white');
       });
-      event.target.className = 'tf-btn px-2 py-0.5 rounded text-[11px] font-medium text-blue-400 bg-[#181f2a]';
       drawChart();
     }
 
@@ -2245,10 +2315,11 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
     document.querySelector('[data-action="location.reload"]').addEventListener('click', event => location.reload());
     document.querySelector('[data-action="logout"]').addEventListener('click', event => logout());
     document.querySelector('[data-action="openOrderModal"]').addEventListener('click', event => openOrderModal());
-    document.querySelector('[data-action="setTimeframe-1s"]').addEventListener('click', event => setTimeframe('1s',event));
-    document.querySelector('[data-action="setTimeframe-5s"]').addEventListener('click', event => setTimeframe('5s',event));
-    document.querySelector('[data-action="setTimeframe-15s"]').addEventListener('click', event => setTimeframe('15s',event));
-    document.querySelector('[data-action="setTimeframe-1m"]').addEventListener('click', event => setTimeframe('1m',event));
+    timeframePicker.addEventListener('change',()=>setTimeframe(timeframePicker.value));
+    document.querySelectorAll('.tf-btn').forEach(button => {
+      button.setAttribute('aria-pressed',String(button.textContent===timeframePicker.value));
+      button.addEventListener('click',()=>setTimeframe(button.textContent));
+    });
     document.querySelector('[data-action="setChartType-candle"]').addEventListener('click', event => setChartType('candle'));
     document.querySelector('[data-action="setChartType-line"]').addEventListener('click', event => setChartType('line'));
     document.querySelector('[data-action="toggleIndicator-ma"]').addEventListener('click', event => toggleIndicator('ma'));
