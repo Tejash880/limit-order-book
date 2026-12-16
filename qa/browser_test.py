@@ -223,7 +223,34 @@ def run() -> None:
                     return document.getElementById('dom-asks').textContent.includes('60001.00');
                 """)
                 symbols = ["BTCUSD","ETHUSD","XAUUSD","EURUSD","GBPUSD","USDJPY","US500","NAS100"]
-                assert [item.text for item in Select(el("active-symbol-badge")).options]==symbols
+                assert browser.execute_script("""
+                    const listed = Array.from(chartSymbol.options,o=>o.value);
+                    return listed.length===417 && new Set(listed).size===417 &&
+                        listed.every((sym,i)=>markets.has(sym) && orderSymbol.options[i].value===sym);
+                """)
+                search = el("market-search")
+                category = Select(el("market-group"))
+                category.select_by_value("Stocks")
+                search.send_keys("no-such-company")
+                assert el("no-markets").is_displayed()
+                search.clear()
+                search.send_keys("India Reliance",Keys.ENTER)
+                assert el("active-symbol-badge").get_attribute("value")=="RELIANCE.NS"
+                assert "INR" in el("market-caption").text
+                assert el("oct-ask-price").text=="1245.01"
+                search.clear()
+                search.send_keys(Keys.ESCAPE)
+                category.select_by_value("")
+                for query,expected in [("apple","AAPL"),("usd/inr","USDINR"),("brent","UKOIL"),
+                                       ("nifty 50","NIFTY50"),("Solana","SOLUSD"),("SPY","SPY")]:
+                    search.clear()
+                    search.send_keys(query,Keys.ENTER)
+                    assert el("active-symbol-badge").get_attribute("value")==expected
+                search.send_keys(Keys.CONTROL,"a",Keys.BACKSPACE)
+                assert el("market-count").text=="417 / 417"
+                first = browser.find_element(By.CSS_SELECTOR,"[data-symbol=BTCUSD] button")
+                first.send_keys(Keys.ARROW_DOWN)
+                assert browser.switch_to.active_element.text.startswith("ETHUSD")
                 for symbol in symbols:
                     click(f"tr[data-symbol='{symbol}'] button")
                     assert el("active-symbol-badge").get_attribute("value")==symbol
@@ -280,11 +307,26 @@ def run() -> None:
                 assert browser.execute_script("return [account.closedHistory[0].sym,account.closedHistory[0].closePrice]")==["EURUSD",10846]
                 Select(el("active-symbol-badge")).select_by_value("BTCUSD")
                 wait.until(lambda d: el("sync").text=="Saved")
-                print("Eight instruments, FX orders, switching, persistence, cross-market close and cancel passed",flush=True)
+                print("417-symbol catalog, search, eight legacy instruments, FX orders, switching, persistence, cross-market close and cancel passed",flush=True)
                 assert browser.execute_script("""
                     const fx = {sym:'EURUSD',type:'BUY',volume:1,openPrice:10845};
                     return profitAt(fx,10846)===10 && profitAt({...fx,type:'SELL'},10846)===-10 &&
                         profitAt({...fx,sym:'USDJPY',openPrice:15284},15285)===6.54;
+                """)
+                Select(el("active-symbol-badge")).select_by_value("RELIANCE.NS")
+                el("oct-lot").clear()
+                el("oct-lot").send_keys("0.1")
+                click("[data-action=quickTrade-BUY]")
+                click("[data-action=quickLimitFromDOM-SELL]")
+                wait.until(lambda d: el("sync").text=="Saved")
+                browser.refresh()
+                wait.until(lambda d: el("pending-orders-count").text=="1")
+                assert el("active-symbol-badge").get_attribute("value")=="RELIANCE.NS"
+                assert browser.execute_script("""
+                    return account.positions.at(-1).sym==='RELIANCE.NS' &&
+                        account.pendingOrders[0].sym==='RELIANCE.NS' &&
+                        engine.orders.has(account.pendingOrders[0].id) &&
+                        Object.keys(marketPrices).length===417;
                 """)
                 before = browser.execute_script("return engine.seq")
                 click("#btn-toggle-algo")

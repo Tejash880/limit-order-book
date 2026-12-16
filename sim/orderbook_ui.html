@@ -126,7 +126,31 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
     #market-watch-body button{display:block;width:100%;text-align:left;font-weight:700;padding:3px 0}
     #market-watch-body button[aria-pressed=true]{color:#93c5fd}
     #market-watch-body button:focus-visible,.instrument:focus-visible{outline:2px solid #93c5fd}
-    @media(max-width:1100px){.instrument{min-height:34px}}
+    .instrument{max-width:118px}
+    .finder{display:grid;gap:6px;padding:7px;background:#151b24;border-bottom:1px solid #334155}
+    .finder input,.finder select{width:100%;min-width:0;padding:6px 7px;color:#f1f5f9;background:#101722;border:1px solid #46566e;border-radius:4px;font:12px system-ui}
+    .finder input::placeholder{color:#adc1da}
+    .watch-panel{min-width:0}
+    .watch-panel table{table-layout:fixed}
+    .watch-panel th:first-child{width:39%}
+    #market-watch-body td{padding:4px;font-size:11px;overflow-wrap:anywhere}
+    #market-watch-body button{overflow-wrap:anywhere;line-height:1.3}
+    #market-watch-body small{display:block;font:10px/1.35 system-ui;color:#b3c2d9;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+    #market-watch-body tr[hidden],#no-markets[hidden]{display:none}
+    #no-markets{color:#cbd5e1;padding:10px;white-space:normal}
+    #market-caption,#order-caption{font:11px/1.4 system-ui;color:#bdcde3;white-space:normal;overflow-wrap:anywhere}
+    #market-caption{padding:5px 9px;border-top:1px solid #334155}
+    #chart-canvas{position:absolute;inset:0}
+    #chart-wrapper{min-height:0;contain:size}
+    #market-caption{flex:none}
+    .watch-panel .watch-scroll{min-height:105px}
+    .watch-panel{overflow:auto}
+    #modal-sym{max-width:105px}
+    #oct-bid-price,#oct-ask-price{font-size:11px}
+    #dom-asks>div,#dom-bids>div{grid-template-columns:28% 44% 28%}
+    @media(max-width:1100px){.instrument{min-height:34px}body .watch-panel{height:400px}}
+    @media(min-width:551px) and (max-width:1100px){body .watch-panel+div+div{height:400px}}
+    @media(max-width:400px){#order-modal>div{min-width:0;width:100%}#modal-sym{max-width:95px}}
   </style></head>
 <body class="select-none text-xs">
 
@@ -261,13 +285,17 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
   <div class="flex-1 flex overflow-hidden">
 
     <!-- Left: Market Watch / Symbols (220px) -->
-    <div class="w-64 border-r mt-border bg-[#151b24] flex flex-col flex-shrink-0">
+    <div class="watch-panel w-64 border-r mt-border bg-[#151b24] flex flex-col flex-shrink-0">
       <div class="h-7 bg-[#181f2a] px-2.5 flex items-center justify-between border-b mt-border font-semibold text-gray-300">
         <span>Market Watch</span>
-        <span class="text-[10px] text-gray-400 font-normal">Select a symbol</span>
+        <span id="market-count" class="text-[10px] text-gray-400 font-normal" role="status"></span>
       </div>
 
-      <div tabindex="0" role="region" aria-label="Market watch" class="flex-1 overflow-y-auto">
+      <div class="finder">
+        <input type="search" id="market-search" placeholder="Search symbol, name or country" aria-label="Find an instrument" autocomplete="off">
+        <select id="market-group" aria-label="Asset class"><option value="">All markets</option></select>
+      </div>
+      <div tabindex="0" role="region" aria-label="Market watch" class="watch-scroll flex-1 overflow-y-auto">
         <table class="w-full text-[11px] text-left">
           <thead class="bg-[#181f2a] text-gray-400 sticky top-0 border-b mt-border font-medium">
             <tr>
@@ -280,6 +308,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
             <!-- Populated dynamically -->
           </tbody>
         </table>
+        <p id="no-markets" hidden>No matches. Try a different name or choose All markets.</p>
       </div>
 
       <!-- Quick Ticker Details -->
@@ -324,6 +353,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       <div class="flex-1 relative w-full h-full" id="chart-wrapper">
         <canvas id="chart-canvas" role="img" aria-label="Simulated BTCUSD prices" class="w-full h-full block"></canvas>
       </div>
+      <div id="market-caption" role="status"></div>
     </div>
 
     <!-- Right: Depth of Market (DOM) / Order Book Ladder (250px) -->
@@ -484,6 +514,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
 
       <div class="space-y-3">
         <div>
+          <p id="order-caption"></p>
           <label for="modal-type" class="block text-gray-400 text-[11px] mb-1">Execution Type</label>
           <select id="modal-type" data-action="toggleModalFields" class="w-full bg-[#12161c] border mt-border rounded p-1.5 text-white focus:outline-none">
             <option value="MARKET">Market Execution</option>
@@ -525,6 +556,431 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
   </div>
 
   <!-- JAVASCRIPT: Full Matching Engine + Candlestick Canvas + MetaTrader State Manager -->
+  <!-- Simulated starting values, not exchange data. Fields: ticker, name, group, region, quote, price, scale, decimals, units per lot. -->
+  <script type="application/json" id="market-catalog">
+{
+  "rates":{"USD":1,"EUR":0.9221,"GBP":0.7716,"JPY":152.85,"AUD":1.53,"NZD":1.69,"CAD":1.38,"CHF":0.89,"INR":84.5,"CNY":7.24,"CNH":7.25,"HKD":7.78,"SGD":1.34,"KRW":1380,"TWD":32.6,"IDR":16000,"THB":34,"MYR":4.45,"PHP":58,"VND":25000,"PKR":279,"BDT":120,"LKR":295,"NPR":135,"AED":3.6725,"SAR":3.75,"QAR":3.64,"KWD":0.307,"BHD":0.376,"OMR":0.385,"ILS":3.7,"TRY":35,"NOK":11,"SEK":10.7,"DKK":6.88,"PLN":4,"CZK":23,"HUF":375,"RON":4.59,"ISK":139,"RUB":95,"UAH":41,"MXN":20,"BRL":5.85,"ARS":1050,"CLP":940,"COP":4200,"PEN":3.74,"UYU":43,"ZAR":18.2,"EGP":50,"NGN":1500,"KES":130,"GHS":15,"MAD":10,"TZS":2500,"UGX":3700,"XOF":605,"XAF":605},
+  "instruments":[
+    ["BTCUSD","Bitcoin","Crypto","Global","USD",68420,1,2,100],
+    ["ETHUSD","Ethereum","Crypto","Global","USD",2540,1,2,100],
+    ["XAUUSD","Gold","Commodities","Global","USD",2745,1,2,100],
+    ["EURUSD","Euro Eurozone Europe / US dollar United States","Forex","Global","USD",1.0845,10000,4,100000],
+    ["GBPUSD","British pound United Kingdom / US dollar United States","Forex","Global","USD",1.296,10000,4,100000],
+    ["USDJPY","US dollar United States / Japanese yen Japan","Forex","Global","JPY",152.85,100,2,100000],
+    ["US500","United States S&P 500 SPX","Indices","Index points","USD",5820,1,2,100],
+    ["NAS100","United States Nasdaq 100","Indices","Index points","USD",20380,1,2,100],
+    ["AAPL","Apple","Stocks","United States","USD",220,100,2,1],
+    ["MSFT","Microsoft","Stocks","United States","USD",425,100,2,1],
+    ["NVDA","NVIDIA","Stocks","United States","USD",140,100,2,1],
+    ["AMZN","Amazon","Stocks","United States","USD",200,100,2,1],
+    ["GOOGL","Alphabet Google","Stocks","United States","USD",180,100,2,1],
+    ["META","Meta Platforms","Stocks","United States","USD",550,100,2,1],
+    ["TSLA","Tesla","Stocks","United States","USD",290,100,2,1],
+    ["AMD","Advanced Micro Devices","Stocks","United States","USD",125,100,2,1],
+    ["NFLX","Netflix","Stocks","United States","USD",110,100,2,1],
+    ["AVGO","Broadcom","Stocks","United States","USD",210,100,2,1],
+    ["ORCL","Oracle","Stocks","United States","USD",160,100,2,1],
+    ["IBM","IBM","Stocks","United States","USD",225,100,2,1],
+    ["INTC","Intel","Stocks","United States","USD",24,100,2,1],
+    ["QCOM","Qualcomm","Stocks","United States","USD",170,100,2,1],
+    ["PLTR","Palantir","Stocks","United States","USD",85,100,2,1],
+    ["CRM","Salesforce","Stocks","United States","USD",310,100,2,1],
+    ["ADBE","Adobe","Stocks","United States","USD",410,100,2,1],
+    ["JPM","JPMorgan Chase","Stocks","United States","USD",245,100,2,1],
+    ["V","Visa","Stocks","United States","USD",315,100,2,1],
+    ["MA","Mastercard","Stocks","United States","USD",520,100,2,1],
+    ["BAC","Bank of America","Stocks","United States","USD",47,100,2,1],
+    ["GS","Goldman Sachs","Stocks","United States","USD",590,100,2,1],
+    ["BRK.B","Berkshire Hathaway","Stocks","United States","USD",470,100,2,1],
+    ["WMT","Walmart","Stocks","United States","USD",95,100,2,1],
+    ["COST","Costco","Stocks","United States","USD",960,100,2,1],
+    ["KO","Coca-Cola","Stocks","United States","USD",65,100,2,1],
+    ["PEP","PepsiCo","Stocks","United States","USD",150,100,2,1],
+    ["MCD","McDonald's","Stocks","United States","USD",295,100,2,1],
+    ["DIS","Walt Disney","Stocks","United States","USD",110,100,2,1],
+    ["NKE","Nike","Stocks","United States","USD",75,100,2,1],
+    ["XOM","Exxon Mobil","Stocks","United States","USD",115,100,2,1],
+    ["CVX","Chevron","Stocks","United States","USD",155,100,2,1],
+    ["CAT","Caterpillar","Stocks","United States","USD",355,100,2,1],
+    ["BA","Boeing","Stocks","United States","USD",180,100,2,1],
+    ["JNJ","Johnson and Johnson","Stocks","United States","USD",155,100,2,1],
+    ["PFE","Pfizer","Stocks","United States","USD",27,100,2,1],
+    ["LLY","Eli Lilly","Stocks","United States","USD",790,100,2,1],
+    ["UNH","UnitedHealth","Stocks","United States","USD",480,100,2,1],
+    ["UBER","Uber","Stocks","United States","USD",72,100,2,1],
+    ["COIN","Coinbase","Stocks","United States","USD",240,100,2,1],
+    ["RY.TO","Royal Bank of Canada","Stocks","Canada","CAD",170,100,2,1],
+    ["SHOP.TO","Shopify","Stocks","Canada","CAD",155,100,2,1],
+    ["TD.TO","Toronto Dominion Bank","Stocks","Canada","CAD",80,100,2,1],
+    ["ENB.TO","Enbridge","Stocks","Canada","CAD",60,100,2,1],
+    ["CNQ.TO","Canadian Natural Resources","Stocks","Canada","CAD",44,100,2,1],
+    ["WALMEX.MX","Walmart de Mexico","Stocks","Mexico","MXN",60,100,2,1],
+    ["AMXB.MX","America Movil","Stocks","Mexico","MXN",16,100,2,1],
+    ["PETR4.SA","Petrobras","Stocks","Brazil","BRL",38,100,2,1],
+    ["VALE3.SA","Vale","Stocks","Brazil","BRL",57,100,2,1],
+    ["ITUB4.SA","Itau Unibanco","Stocks","Brazil","BRL",33,100,2,1],
+    ["ABEV3.SA","Ambev","Stocks","Brazil","BRL",12,100,2,1],
+    ["YPFD.BA","YPF","Stocks","Argentina","ARS",42000,100,2,1],
+    ["GGAL.BA","Grupo Financiero Galicia","Stocks","Argentina","ARS",6500,100,2,1],
+    ["SQM-B.SN","SQM","Stocks","Chile","CLP",36500,1,0,1],
+    ["SHEL.L","Shell","Stocks","United Kingdom London UK","GBP",26,100,2,1],
+    ["AZN.L","AstraZeneca","Stocks","United Kingdom London UK","GBP",112,100,2,1],
+    ["HSBA.L","HSBC","Stocks","United Kingdom London UK","GBP",8,100,2,1],
+    ["ULVR.L","Unilever","Stocks","United Kingdom London UK","GBP",46,100,2,1],
+    ["BP.L","BP","Stocks","United Kingdom London UK","GBP",4.3,100,2,1],
+    ["BARC.L","Barclays","Stocks","United Kingdom London UK","GBP",2.7,100,2,1],
+    ["RR.L","Rolls-Royce","Stocks","United Kingdom London UK","GBP",6,100,2,1],
+    ["SAP.DE","SAP","Stocks","Germany","EUR",235,100,2,1],
+    ["SIE.DE","Siemens","Stocks","Germany","EUR",190,100,2,1],
+    ["BMW.DE","BMW","Stocks","Germany","EUR",78,100,2,1],
+    ["VOW3.DE","Volkswagen","Stocks","Germany","EUR",96,100,2,1],
+    ["ALV.DE","Allianz","Stocks","Germany","EUR",310,100,2,1],
+    ["DTE.DE","Deutsche Telekom","Stocks","Germany","EUR",30,100,2,1],
+    ["ADS.DE","Adidas","Stocks","Germany","EUR",245,100,2,1],
+    ["MC.PA","LVMH","Stocks","France","EUR",680,100,2,1],
+    ["OR.PA","L'Oreal","Stocks","France","EUR",340,100,2,1],
+    ["AIR.PA","Airbus","Stocks","France","EUR",155,100,2,1],
+    ["TTE.PA","TotalEnergies","Stocks","France","EUR",55,100,2,1],
+    ["BNP.PA","BNP Paribas","Stocks","France","EUR",62,100,2,1],
+    ["SU.PA","Schneider Electric","Stocks","France","EUR",245,100,2,1],
+    ["ASML.AS","ASML","Stocks","Netherlands","EUR",715,100,2,1],
+    ["INGA.AS","ING","Stocks","Netherlands","EUR",15,100,2,1],
+    ["HEIA.AS","Heineken","Stocks","Netherlands","EUR",70,100,2,1],
+    ["SAN.MC","Santander","Stocks","Spain","EUR",4.8,100,2,1],
+    ["ITX.MC","Inditex","Stocks","Spain","EUR",51,100,2,1],
+    ["IBE.MC","Iberdrola","Stocks","Spain","EUR",13,100,2,1],
+    ["ENI.MI","Eni","Stocks","Italy","EUR",14,100,2,1],
+    ["UCG.MI","UniCredit","Stocks","Italy","EUR",38,100,2,1],
+    ["ENEL.MI","Enel","Stocks","Italy","EUR",7,100,2,1],
+    ["NESN.SW","Nestle","Stocks","Switzerland","CHF",80,100,2,1],
+    ["ROG.SW","Roche","Stocks","Switzerland","CHF",265,100,2,1],
+    ["NOVN.SW","Novartis","Stocks","Switzerland","CHF",92,100,2,1],
+    ["UBSG.SW","UBS","Stocks","Switzerland","CHF",29,100,2,1],
+    ["NOVO-B.CO","Novo Nordisk","Stocks","Denmark","DKK",650,100,2,1],
+    ["VOLV-B.ST","Volvo","Stocks","Sweden","SEK",275,100,2,1],
+    ["ERIC-B.ST","Ericsson","Stocks","Sweden","SEK",90,100,2,1],
+    ["EQNR.OL","Equinor","Stocks","Norway","NOK",290,100,2,1],
+    ["NOKIA.HE","Nokia","Stocks","Finland","EUR",4.5,100,2,1],
+    ["PKO.WA","PKO Bank Polski","Stocks","Poland","PLN",63,100,2,1],
+    ["THYAO.IS","Turkish Airlines","Stocks","Turkey","TRY",290,100,2,1],
+    ["RELIANCE.NS","Reliance Industries","Stocks","India NSE","INR",1245,100,2,1],
+    ["TCS.NS","Tata Consultancy Services","Stocks","India NSE","INR",4050,100,2,1],
+    ["HDFCBANK.NS","HDFC Bank","Stocks","India NSE","INR",905,100,2,1],
+    ["INFY.NS","Infosys","Stocks","India NSE","INR",1850,100,2,1],
+    ["ICICIBANK.NS","ICICI Bank","Stocks","India NSE","INR",1260,100,2,1],
+    ["SBIN.NS","State Bank of India SBI","Stocks","India NSE","INR",805,100,2,1],
+    ["BHARTIARTL.NS","Bharti Airtel","Stocks","India NSE","INR",1630,100,2,1],
+    ["ITC.NS","ITC","Stocks","India NSE","INR",460,100,2,1],
+    ["LT.NS","Larsen and Toubro","Stocks","India NSE","INR",3500,100,2,1],
+    ["HINDUNILVR.NS","Hindustan Unilever","Stocks","India NSE","INR",2400,100,2,1],
+    ["AXISBANK.NS","Axis Bank","Stocks","India NSE","INR",1120,100,2,1],
+    ["KOTAKBANK.NS","Kotak Mahindra Bank","Stocks","India NSE","INR",1820,100,2,1],
+    ["WIPRO.NS","Wipro","Stocks","India NSE","INR",300,100,2,1],
+    ["HCLTECH.NS","HCL Technologies","Stocks","India NSE","INR",1800,100,2,1],
+    ["TECHM.NS","Tech Mahindra","Stocks","India NSE","INR",1650,100,2,1],
+    ["TATASTEEL.NS","Tata Steel","Stocks","India NSE","INR",145,100,2,1],
+    ["M&M.NS","Mahindra and Mahindra","Stocks","India NSE","INR",2900,100,2,1],
+    ["MARUTI.NS","Maruti Suzuki","Stocks","India NSE","INR",11200,100,2,1],
+    ["BAJFINANCE.NS","Bajaj Finance","Stocks","India NSE","INR",770,100,2,1],
+    ["ADANIENT.NS","Adani Enterprises","Stocks","India NSE","INR",2400,100,2,1],
+    ["ADANIPORTS.NS","Adani Ports","Stocks","India NSE","INR",1150,100,2,1],
+    ["SUNPHARMA.NS","Sun Pharmaceutical","Stocks","India NSE","INR",1750,100,2,1],
+    ["TITAN.NS","Titan Company","Stocks","India NSE","INR",3300,100,2,1],
+    ["ASIANPAINT.NS","Asian Paints","Stocks","India NSE","INR",2400,100,2,1],
+    ["NTPC.NS","NTPC","Stocks","India NSE","INR",335,100,2,1],
+    ["POWERGRID.NS","Power Grid Corporation","Stocks","India NSE","INR",315,100,2,1],
+    ["ONGC.NS","Oil and Natural Gas Corporation","Stocks","India NSE","INR",250,100,2,1],
+    ["COALINDIA.NS","Coal India","Stocks","India NSE","INR",380,100,2,1],
+    ["ULTRACEMCO.NS","UltraTech Cement","Stocks","India NSE","INR",11500,100,2,1],
+    ["ETERNAL.NS","Eternal Zomato","Stocks","India NSE","INR",250,100,2,1],
+    ["BEL.NS","Bharat Electronics","Stocks","India NSE","INR",290,100,2,1],
+    ["HAL.NS","Hindustan Aeronautics","Stocks","India NSE","INR",4200,100,2,1],
+    ["JIOFIN.NS","Jio Financial Services","Stocks","India NSE","INR",310,100,2,1],
+    ["7203.T","Toyota Motor","Stocks","Japan","JPY",2900,1,0,1],
+    ["6758.T","Sony Group","Stocks","Japan","JPY",3300,1,0,1],
+    ["9984.T","SoftBank Group","Stocks","Japan","JPY",9500,1,0,1],
+    ["7974.T","Nintendo","Stocks","Japan","JPY",9000,1,0,1],
+    ["8306.T","Mitsubishi UFJ","Stocks","Japan","JPY",1800,1,0,1],
+    ["7267.T","Honda Motor","Stocks","Japan","JPY",1450,1,0,1],
+    ["9983.T","Fast Retailing","Stocks","Japan","JPY",48000,1,0,1],
+    ["600519.SS","Kweichow Moutai","Stocks","China Shanghai Shenzhen","CNY",1520,100,2,1],
+    ["601318.SS","Ping An Insurance","Stocks","China Shanghai Shenzhen","CNY",55,100,2,1],
+    ["300750.SZ","CATL","Stocks","China Shanghai Shenzhen","CNY",260,100,2,1],
+    ["002594.SZ","BYD","Stocks","China Shanghai Shenzhen","CNY",280,100,2,1],
+    ["0700.HK","Tencent","Stocks","Hong Kong China","HKD",420,100,2,1],
+    ["9988.HK","Alibaba","Stocks","Hong Kong China","HKD",98,100,2,1],
+    ["3690.HK","Meituan","Stocks","Hong Kong China","HKD",150,100,2,1],
+    ["1810.HK","Xiaomi","Stocks","Hong Kong China","HKD",35,100,2,1],
+    ["0005.HK","HSBC","Stocks","Hong Kong China","HKD",77,100,2,1],
+    ["1211.HK","BYD","Stocks","Hong Kong China","HKD",265,100,2,1],
+    ["2330.TW","Taiwan Semiconductor TSMC","Stocks","Taiwan","TWD",1050,100,2,1],
+    ["2317.TW","Hon Hai Foxconn","Stocks","Taiwan","TWD",180,100,2,1],
+    ["005930.KS","Samsung Electronics","Stocks","South Korea","KRW",57000,1,0,1],
+    ["000660.KS","SK Hynix","Stocks","South Korea","KRW",185000,1,0,1],
+    ["005380.KS","Hyundai Motor","Stocks","South Korea","KRW",220000,1,0,1],
+    ["D05.SI","DBS Group","Stocks","Singapore","SGD",43,100,2,1],
+    ["O39.SI","OCBC Bank","Stocks","Singapore","SGD",17,100,2,1],
+    ["BBCA.JK","Bank Central Asia","Stocks","Indonesia","IDR",9500,1,0,1],
+    ["TLKM.JK","Telkom Indonesia","Stocks","Indonesia","IDR",2800,1,0,1],
+    ["1155.KL","Maybank","Stocks","Malaysia","MYR",10,100,2,1],
+    ["PTT.BK","PTT","Stocks","Thailand","THB",32,100,2,1],
+    ["2222.SR","Saudi Aramco","Stocks","Saudi Arabia","SAR",28,100,2,1],
+    ["1120.SR","Al Rajhi Bank","Stocks","Saudi Arabia","SAR",95,100,2,1],
+    ["EMAAR.DU","Emaar Properties","Stocks","United Arab Emirates UAE Dubai","AED",12,100,2,1],
+    ["ENBD.DU","Emirates NBD","Stocks","United Arab Emirates UAE Dubai","AED",21,100,2,1],
+    ["NPN.JO","Naspers","Stocks","South Africa","ZAR",3900,100,2,1],
+    ["SBK.JO","Standard Bank","Stocks","South Africa","ZAR",225,100,2,1],
+    ["MTN.JO","MTN Group","Stocks","South Africa","ZAR",96,100,2,1],
+    ["COMI.CA","Commercial International Bank","Stocks","Egypt","EGP",78,100,2,1],
+    ["SCOM.KE","Safaricom","Stocks","Kenya","KES",18,100,2,1],
+    ["DANGCEM.NG","Dangote Cement","Stocks","Nigeria","NGN",450,100,2,1],
+    ["BHP.AX","BHP Group","Stocks","Australia","AUD",40,100,2,1],
+    ["CBA.AX","Commonwealth Bank","Stocks","Australia","AUD",150,100,2,1],
+    ["CSL.AX","CSL","Stocks","Australia","AUD",275,100,2,1],
+    ["RIO.AX","Rio Tinto","Stocks","Australia","AUD",119,100,2,1],
+    ["WES.AX","Wesfarmers","Stocks","Australia","AUD",73,100,2,1],
+    ["FMG.AX","Fortescue","Stocks","Australia","AUD",19,100,2,1],
+    ["FPH.NZ","Fisher and Paykel Healthcare","Stocks","New Zealand","NZD",36,100,2,1],
+    ["AIR.NZ","Air New Zealand","Stocks","New Zealand","NZD",0.65,100,2,1],
+    ["US30","United States Dow Jones","Indices","Index points","USD",43000,1,2,1],
+    ["US2000","United States Russell 2000","Indices","Index points","USD",2200,1,2,1],
+    ["VIX","United States Volatility","Indices","Index points","USD",18,100,2,1],
+    ["DXY","US Dollar Index","Indices","Index points","USD",104,100,2,1],
+    ["CA60","Canada TSX 60","Indices","Index points","USD",1450,1,2,1],
+    ["MEX35","Mexico IPC","Indices","Index points","USD",52000,1,2,1],
+    ["BRA50","Brazil Bovespa","Indices","Index points","USD",128000,1,2,1],
+    ["ARGMER","Argentina Merval","Indices","Index points","USD",1700000,1,2,1],
+    ["UK100","United Kingdom FTSE 100","Indices","Index points","USD",8300,1,2,1],
+    ["DE40","Germany DAX","Indices","Index points","USD",19200,1,2,1],
+    ["FR40","France CAC 40","Indices","Index points","USD",7450,1,2,1],
+    ["EU50","Europe Euro Stoxx 50","Indices","Index points","USD",4900,1,2,1],
+    ["ES35","Spain IBEX","Indices","Index points","USD",11600,1,2,1],
+    ["IT40","Italy FTSE MIB","Indices","Index points","USD",34000,1,2,1],
+    ["NL25","Netherlands AEX","Indices","Index points","USD",895,100,2,1],
+    ["CH20","Switzerland SMI","Indices","Index points","USD",11900,1,2,1],
+    ["SE30","Sweden OMX","Indices","Index points","USD",2520,1,2,1],
+    ["TR100","Turkey BIST","Indices","Index points","USD",9850,1,2,1],
+    ["NIFTY50","India NSE Nifty 50","Indices","Index points","USD",24250,1,2,1],
+    ["BANKNIFTY","India NSE Nifty Bank","Indices","Index points","USD",51000,1,2,1],
+    ["SENSEX","India BSE Sensex","Indices","Index points","USD",80000,1,2,1],
+    ["FINNIFTY","India NSE Financial Services","Indices","Index points","USD",23500,1,2,1],
+    ["NIFTYNEXT50","India NSE Next 50","Indices","Index points","USD",69000,1,2,1],
+    ["INDIAVIX","India Volatility","Indices","Index points","USD",15,100,2,1],
+    ["JP225","Japan Nikkei","Indices","Index points","USD",39000,1,2,1],
+    ["HK50","Hong Kong Hang Seng","Indices","Index points","USD",20000,1,2,1],
+    ["CN50","China A50","Indices","Index points","USD",13000,1,2,1],
+    ["CSI300","China Shanghai Shenzhen","Indices","Index points","USD",4000,1,2,1],
+    ["KOSPI","South Korea","Indices","Index points","USD",2500,1,2,1],
+    ["TWSE","Taiwan Weighted","Indices","Index points","USD",22800,1,2,1],
+    ["SG30","Singapore Straits Times","Indices","Index points","USD",3800,1,2,1],
+    ["AUS200","Australia ASX 200","Indices","Index points","USD",8200,1,2,1],
+    ["NZ50","New Zealand NZX 50","Indices","Index points","USD",12800,1,2,1],
+    ["ZA40","South Africa Top 40","Indices","Index points","USD",76000,1,2,1],
+    ["TASI","Saudi Arabia Tadawul","Indices","Index points","USD",11900,1,2,1],
+    ["DFMGI","Dubai UAE","Indices","Index points","USD",4900,1,2,1],
+    ["XAGUSD","Silver","Commodities","Global","USD",31.5,100,2,1],
+    ["XPTUSD","Platinum","Commodities","Global","USD",975,100,2,1],
+    ["XPDUSD","Palladium","Commodities","Global","USD",1020,1,2,1],
+    ["COPPER","Copper","Commodities","Global","USD",4.25,10000,4,1],
+    ["ALUMINUM","Aluminium","Commodities","Global","USD",2600,1,2,1],
+    ["NICKEL","Nickel","Commodities","Global","USD",16000,1,2,1],
+    ["ZINC","Zinc","Commodities","Global","USD",2950,1,2,1],
+    ["LEAD","Lead","Commodities","Global","USD",2050,1,2,1],
+    ["TIN","Tin","Commodities","Global","USD",30000,1,2,1],
+    ["IRONORE","Iron ore","Commodities","Global","USD",102,100,2,1],
+    ["USOIL","WTI crude oil","Commodities","Global","USD",72,100,2,1],
+    ["UKOIL","Brent crude oil","Commodities","Global","USD",76,100,2,1],
+    ["NATGAS","Natural gas","Commodities","Global","USD",3.1,10000,4,1],
+    ["GASOLINE","RBOB gasoline","Commodities","Global","USD",2.15,10000,4,1],
+    ["HEATOIL","Heating oil","Commodities","Global","USD",2.36,10000,4,1],
+    ["WHEAT","Wheat","Commodities","Global","USD",550,100,2,1],
+    ["CORN","Corn maize","Commodities","Global","USD",440,100,2,1],
+    ["SOYBEAN","Soybeans","Commodities","Global","USD",1020,1,2,1],
+    ["SOYOIL","Soybean oil","Commodities","Global","USD",44,100,2,1],
+    ["RICE","Rough rice","Commodities","Global","USD",15,100,2,1],
+    ["OATS","Oats","Commodities","Global","USD",370,100,2,1],
+    ["SUGAR","Sugar","Commodities","Global","USD",22,100,2,1],
+    ["COFFEE","Arabica coffee","Commodities","Global","USD",320,100,2,1],
+    ["COCOA","Cocoa","Commodities","Global","USD",9200,1,2,1],
+    ["COTTON","Cotton","Commodities","Global","USD",74,100,2,1],
+    ["ORANGE","Orange juice","Commodities","Global","USD",420,100,2,1],
+    ["CATTLE","Live cattle","Commodities","Global","USD",185,100,2,1],
+    ["HOGS","Lean hogs","Commodities","Global","USD",85,100,2,1],
+    ["LUMBER","Lumber","Commodities","Global","USD",560,100,2,1],
+    ["SOLUSD","Solana","Crypto","Global","USD",165,100,2,1],
+    ["XRPUSD","Ripple XRP","Crypto","Global","USD",1.45,10000,4,1],
+    ["BNBUSD","BNB","Crypto","Global","USD",610,100,2,1],
+    ["DOGEUSD","Dogecoin","Crypto","Global","USD",0.22,100000,5,1],
+    ["ADAUSD","Cardano","Crypto","Global","USD",0.72,100000,5,1],
+    ["AVAXUSD","Avalanche","Crypto","Global","USD",36,100,2,1],
+    ["DOTUSD","Polkadot","Crypto","Global","USD",6.2,10000,4,1],
+    ["LINKUSD","Chainlink","Crypto","Global","USD",18,100,2,1],
+    ["LTCUSD","Litecoin","Crypto","Global","USD",85,100,2,1],
+    ["BCHUSD","Bitcoin Cash","Crypto","Global","USD",420,100,2,1],
+    ["XLMUSD","Stellar","Crypto","Global","USD",0.31,100000,5,1],
+    ["TRXUSD","Tron","Crypto","Global","USD",0.21,100000,5,1],
+    ["TONUSD","Toncoin","Crypto","Global","USD",5.4,10000,4,1],
+    ["UNIUSD","Uniswap","Crypto","Global","USD",10,100,2,1],
+    ["AAVEUSD","Aave","Crypto","Global","USD",235,100,2,1],
+    ["NEARUSD","Near Protocol","Crypto","Global","USD",5.8,10000,4,1],
+    ["ATOMUSD","Cosmos","Crypto","Global","USD",7,10000,4,1],
+    ["ETCUSD","Ethereum Classic","Crypto","Global","USD",25,100,2,1],
+    ["XMRUSD","Monero","Crypto","Global","USD",170,100,2,1],
+    ["SUIUSD","Sui","Crypto","Global","USD",3.8,10000,4,1],
+    ["SHIBUSD","Shiba Inu","Crypto","Global","USD",0.000024,100000000,8,1],
+    ["PEPEUSD","Pepe","Crypto","Global","USD",0.000012,100000000,8,1],
+    ["POLUSD","Polygon","Crypto","Global","USD",0.45,100000,5,1],
+    ["HBARUSD","Hedera","Crypto","Global","USD",0.19,100000,5,1],
+    ["FILUSD","Filecoin","Crypto","Global","USD",5,10000,4,1],
+    ["APTUSD","Aptos","Crypto","Global","USD",10,100,2,1],
+    ["SPY","SPDR S&P 500","ETFs","Global","USD",582,100,2,1],
+    ["VOO","Vanguard S&P 500","ETFs","Global","USD",535,100,2,1],
+    ["QQQ","Invesco Nasdaq 100","ETFs","Global","USD",495,100,2,1],
+    ["VTI","Vanguard Total US Stock Market","ETFs","Global","USD",285,100,2,1],
+    ["VT","Vanguard Total World","ETFs","Global","USD",120,100,2,1],
+    ["DIA","SPDR Dow Jones","ETFs","Global","USD",430,100,2,1],
+    ["IWM","iShares Russell 2000","ETFs","Global","USD",220,100,2,1],
+    ["EEM","iShares Emerging Markets","ETFs","Global","USD",44,100,2,1],
+    ["EFA","iShares EAFE","ETFs","Global","USD",81,100,2,1],
+    ["INDA","iShares MSCI India","ETFs","Global","USD",54,100,2,1],
+    ["EWJ","iShares Japan","ETFs","Global","USD",70,100,2,1],
+    ["FXI","iShares China Large Cap","ETFs","Global","USD",33,100,2,1],
+    ["EWZ","iShares Brazil","ETFs","Global","USD",28,100,2,1],
+    ["GLD","SPDR Gold Shares","ETFs","Global","USD",250,100,2,1],
+    ["SLV","iShares Silver","ETFs","Global","USD",28,100,2,1],
+    ["USO","United States Oil Fund","ETFs","Global","USD",74,100,2,1],
+    ["TLT","iShares US Treasury Bonds","ETFs","Global","USD",94,100,2,1],
+    ["BND","Vanguard Total Bond Market","ETFs","Global","USD",72,100,2,1],
+    ["AGG","iShares Core US Aggregate Bond","ETFs","Global","USD",98,100,2,1],
+    ["XLK","Technology Select Sector","ETFs","Global","USD",230,100,2,1],
+    ["XLF","Financial Select Sector","ETFs","Global","USD",49,100,2,1],
+    ["XLE","Energy Select Sector","ETFs","Global","USD",91,100,2,1],
+    ["SMH","VanEck Semiconductor","ETFs","Global","USD",240,100,2,1],
+    ["ARKK","ARK Innovation","ETFs","Global","USD",58,100,2,1],
+    ["IBIT","iShares Bitcoin Trust","ETFs","Global","USD",39,100,2,1],
+    ["ETHA","iShares Ethereum Trust","ETFs","Global","USD",19,100,2,1],
+    ["EURGBP","Euro Eurozone Europe / British pound United Kingdom","Forex","Global","GBP",0.8368,10000,4,100000],
+    ["EURAUD","Euro Eurozone Europe / Australian dollar Australia","Forex","Global","AUD",1.6593,10000,4,100000],
+    ["EURNZD","Euro Eurozone Europe / New Zealand dollar","Forex","Global","NZD",1.8328,10000,4,100000],
+    ["EURCAD","Euro Eurozone Europe / Canadian dollar Canada","Forex","Global","CAD",1.4966,10000,4,100000],
+    ["EURCHF","Euro Eurozone Europe / Swiss franc Switzerland","Forex","Global","CHF",0.9652,10000,4,100000],
+    ["EURJPY","Euro Eurozone Europe / Japanese yen Japan","Forex","Global","JPY",165.76,100,2,100000],
+    ["GBPAUD","British pound United Kingdom / Australian dollar Australia","Forex","Global","AUD",1.9829,10000,4,100000],
+    ["GBPNZD","British pound United Kingdom / New Zealand dollar","Forex","Global","NZD",2.1903,10000,4,100000],
+    ["GBPCAD","British pound United Kingdom / Canadian dollar Canada","Forex","Global","CAD",1.7885,10000,4,100000],
+    ["GBPCHF","British pound United Kingdom / Swiss franc Switzerland","Forex","Global","CHF",1.1534,10000,4,100000],
+    ["GBPJPY","British pound United Kingdom / Japanese yen Japan","Forex","Global","JPY",198.09,100,2,100000],
+    ["AUDNZD","Australian dollar Australia / New Zealand dollar","Forex","Global","NZD",1.1046,10000,4,100000],
+    ["AUDUSD","Australian dollar Australia / US dollar United States","Forex","Global","USD",0.6536,10000,4,100000],
+    ["AUDCAD","Australian dollar Australia / Canadian dollar Canada","Forex","Global","CAD",0.902,10000,4,100000],
+    ["AUDCHF","Australian dollar Australia / Swiss franc Switzerland","Forex","Global","CHF",0.5817,10000,4,100000],
+    ["AUDJPY","Australian dollar Australia / Japanese yen Japan","Forex","Global","JPY",99.9,100,2,100000],
+    ["NZDUSD","New Zealand dollar / US dollar United States","Forex","Global","USD",0.5917,10000,4,100000],
+    ["NZDCAD","New Zealand dollar / Canadian dollar Canada","Forex","Global","CAD",0.8166,10000,4,100000],
+    ["NZDCHF","New Zealand dollar / Swiss franc Switzerland","Forex","Global","CHF",0.5266,10000,4,100000],
+    ["NZDJPY","New Zealand dollar / Japanese yen Japan","Forex","Global","JPY",90.44,100,2,100000],
+    ["USDCAD","US dollar United States / Canadian dollar Canada","Forex","Global","CAD",1.38,10000,4,100000],
+    ["USDCHF","US dollar United States / Swiss franc Switzerland","Forex","Global","CHF",0.89,10000,4,100000],
+    ["CADCHF","Canadian dollar Canada / Swiss franc Switzerland","Forex","Global","CHF",0.6449,10000,4,100000],
+    ["CADJPY","Canadian dollar Canada / Japanese yen Japan","Forex","Global","JPY",110.76,100,2,100000],
+    ["CHFJPY","Swiss franc Switzerland / Japanese yen Japan","Forex","Global","JPY",171.74,100,2,100000],
+    ["USDINR","US dollar United States / Indian rupee India","Forex","Global","INR",84.5,1000,3,100000],
+    ["USDCNY","US dollar United States / Chinese yuan China","Forex","Global","CNY",7.24,10000,4,100000],
+    ["USDCNH","US dollar United States / Offshore yuan China","Forex","Global","CNH",7.25,10000,4,100000],
+    ["USDHKD","US dollar United States / Hong Kong dollar","Forex","Global","HKD",7.78,10000,4,100000],
+    ["USDSGD","US dollar United States / Singapore dollar","Forex","Global","SGD",1.34,10000,4,100000],
+    ["USDKRW","US dollar United States / South Korean won","Forex","Global","KRW",1380,10,1,100000],
+    ["USDTWD","US dollar United States / Taiwan dollar","Forex","Global","TWD",32.6,1000,3,100000],
+    ["USDIDR","US dollar United States / Indonesian rupiah","Forex","Global","IDR",16000,10,1,100000],
+    ["USDTHB","US dollar United States / Thai baht Thailand","Forex","Global","THB",34,1000,3,100000],
+    ["USDMYR","US dollar United States / Malaysian ringgit","Forex","Global","MYR",4.45,10000,4,100000],
+    ["USDPHP","US dollar United States / Philippine peso Philippines","Forex","Global","PHP",58,1000,3,100000],
+    ["USDVND","US dollar United States / Vietnamese dong","Forex","Global","VND",25000,10,1,100000],
+    ["USDPKR","US dollar United States / Pakistani rupee","Forex","Global","PKR",279,100,2,100000],
+    ["USDBDT","US dollar United States / Bangladesh taka","Forex","Global","BDT",120,100,2,100000],
+    ["USDLKR","US dollar United States / Sri Lankan rupee","Forex","Global","LKR",295,100,2,100000],
+    ["USDNPR","US dollar United States / Nepalese rupee","Forex","Global","NPR",135,100,2,100000],
+    ["USDAED","US dollar United States / UAE dirham Dubai","Forex","Global","AED",3.6725,10000,4,100000],
+    ["USDSAR","US dollar United States / Saudi Arabian riyal","Forex","Global","SAR",3.75,10000,4,100000],
+    ["USDQAR","US dollar United States / Qatari riyal","Forex","Global","QAR",3.64,10000,4,100000],
+    ["USDKWD","US dollar United States / Kuwaiti dinar","Forex","Global","KWD",0.307,10000,4,100000],
+    ["USDBHD","US dollar United States / Bahraini dinar","Forex","Global","BHD",0.376,10000,4,100000],
+    ["USDOMR","US dollar United States / Omani rial","Forex","Global","OMR",0.385,10000,4,100000],
+    ["USDILS","US dollar United States / Israeli shekel","Forex","Global","ILS",3.7,10000,4,100000],
+    ["USDTRY","US dollar United States / Turkish lira Turkey","Forex","Global","TRY",35,1000,3,100000],
+    ["USDNOK","US dollar United States / Norwegian krone","Forex","Global","NOK",11,1000,3,100000],
+    ["USDSEK","US dollar United States / Swedish krona","Forex","Global","SEK",10.7,1000,3,100000],
+    ["USDDKK","US dollar United States / Danish krone","Forex","Global","DKK",6.88,10000,4,100000],
+    ["USDPLN","US dollar United States / Polish zloty","Forex","Global","PLN",4,10000,4,100000],
+    ["USDCZK","US dollar United States / Czech koruna","Forex","Global","CZK",23,1000,3,100000],
+    ["USDHUF","US dollar United States / Hungarian forint","Forex","Global","HUF",375,100,2,100000],
+    ["USDRON","US dollar United States / Romanian leu","Forex","Global","RON",4.59,10000,4,100000],
+    ["USDISK","US dollar United States / Icelandic krona","Forex","Global","ISK",139,100,2,100000],
+    ["USDRUB","US dollar United States / Russian ruble","Forex","Global","RUB",95,1000,3,100000],
+    ["USDUAH","US dollar United States / Ukrainian hryvnia","Forex","Global","UAH",41,1000,3,100000],
+    ["USDMXN","US dollar United States / Mexican peso","Forex","Global","MXN",20,1000,3,100000],
+    ["USDBRL","US dollar United States / Brazilian real","Forex","Global","BRL",5.85,10000,4,100000],
+    ["USDARS","US dollar United States / Argentine peso","Forex","Global","ARS",1050,10,1,100000],
+    ["USDCLP","US dollar United States / Chilean peso","Forex","Global","CLP",940,10,1,100000],
+    ["USDCOP","US dollar United States / Colombian peso","Forex","Global","COP",4200,10,1,100000],
+    ["USDPEN","US dollar United States / Peruvian sol","Forex","Global","PEN",3.74,10000,4,100000],
+    ["USDUYU","US dollar United States / Uruguayan peso","Forex","Global","UYU",43,1000,3,100000],
+    ["USDZAR","US dollar United States / South African rand","Forex","Global","ZAR",18.2,1000,3,100000],
+    ["USDEGP","US dollar United States / Egyptian pound","Forex","Global","EGP",50,1000,3,100000],
+    ["USDNGN","US dollar United States / Nigerian naira","Forex","Global","NGN",1500,10,1,100000],
+    ["USDKES","US dollar United States / Kenyan shilling","Forex","Global","KES",130,100,2,100000],
+    ["USDGHS","US dollar United States / Ghanaian cedi","Forex","Global","GHS",15,1000,3,100000],
+    ["USDMAD","US dollar United States / Moroccan dirham","Forex","Global","MAD",10,10000,4,100000],
+    ["USDTZS","US dollar United States / Tanzanian shilling","Forex","Global","TZS",2500,10,1,100000],
+    ["USDUGX","US dollar United States / Ugandan shilling","Forex","Global","UGX",3700,10,1,100000],
+    ["USDXOF","US dollar United States / West African CFA franc","Forex","Global","XOF",605,10,1,100000],
+    ["USDXAF","US dollar United States / Central African CFA franc","Forex","Global","XAF",605,10,1,100000],
+    ["EURINR","Euro Eurozone Europe / Indian rupee India","Forex","Global","INR",91.639,1000,3,100000],
+    ["GBPINR","British pound United Kingdom / Indian rupee India","Forex","Global","INR",109.51,100,2,100000],
+    ["EURSGD","Euro Eurozone Europe / Singapore dollar","Forex","Global","SGD",1.4532,10000,4,100000],
+    ["GBPSGD","British pound United Kingdom / Singapore dollar","Forex","Global","SGD",1.7367,10000,4,100000],
+    ["EURHKD","Euro Eurozone Europe / Hong Kong dollar","Forex","Global","HKD",8.4373,10000,4,100000],
+    ["GBPHKD","British pound United Kingdom / Hong Kong dollar","Forex","Global","HKD",10.083,1000,3,100000],
+    ["EURCNY","Euro Eurozone Europe / Chinese yuan China","Forex","Global","CNY",7.8516,10000,4,100000],
+    ["GBPCNY","British pound United Kingdom / Chinese yuan China","Forex","Global","CNY",9.3831,10000,4,100000],
+    ["EURZAR","Euro Eurozone Europe / South African rand","Forex","Global","ZAR",19.738,1000,3,100000],
+    ["GBPZAR","British pound United Kingdom / South African rand","Forex","Global","ZAR",23.587,1000,3,100000],
+    ["EURTRY","Euro Eurozone Europe / Turkish lira Turkey","Forex","Global","TRY",37.957,1000,3,100000],
+    ["GBPTRY","British pound United Kingdom / Turkish lira Turkey","Forex","Global","TRY",45.36,1000,3,100000],
+    ["EURSEK","Euro Eurozone Europe / Swedish krona","Forex","Global","SEK",11.604,1000,3,100000],
+    ["GBPSEK","British pound United Kingdom / Swedish krona","Forex","Global","SEK",13.867,1000,3,100000],
+    ["EURNOK","Euro Eurozone Europe / Norwegian krone","Forex","Global","NOK",11.929,1000,3,100000],
+    ["GBPNOK","British pound United Kingdom / Norwegian krone","Forex","Global","NOK",14.256,1000,3,100000],
+    ["EURDKK","Euro Eurozone Europe / Danish krone","Forex","Global","DKK",7.4612,10000,4,100000],
+    ["GBPDKK","British pound United Kingdom / Danish krone","Forex","Global","DKK",8.9165,10000,4,100000],
+    ["EURPLN","Euro Eurozone Europe / Polish zloty","Forex","Global","PLN",4.3379,10000,4,100000],
+    ["GBPPLN","British pound United Kingdom / Polish zloty","Forex","Global","PLN",5.184,10000,4,100000],
+    ["EURMXN","Euro Eurozone Europe / Mexican peso","Forex","Global","MXN",21.69,1000,3,100000],
+    ["GBPMXN","British pound United Kingdom / Mexican peso","Forex","Global","MXN",25.92,1000,3,100000],
+    ["EURBRL","Euro Eurozone Europe / Brazilian real","Forex","Global","BRL",6.3442,10000,4,100000],
+    ["GBPBRL","British pound United Kingdom / Brazilian real","Forex","Global","BRL",7.5816,10000,4,100000],
+    ["EURAED","Euro Eurozone Europe / UAE dirham Dubai","Forex","Global","AED",3.9828,10000,4,100000],
+    ["GBPAED","British pound United Kingdom / UAE dirham Dubai","Forex","Global","AED",4.7596,10000,4,100000],
+    ["AUDINR","Australian dollar Australia / Indian rupee India","Forex","Global","INR",55.229,1000,3,100000],
+    ["CADINR","Canadian dollar Canada / Indian rupee India","Forex","Global","INR",61.232,1000,3,100000],
+    ["JPYINR","Japanese yen Japan / Indian rupee India","Forex","Global","INR",0.5528,10000,4,100000],
+    ["AEDINR","UAE dirham Dubai / Indian rupee India","Forex","Global","INR",23.009,1000,3,100000],
+    ["SARINR","Saudi Arabian riyal / Indian rupee India","Forex","Global","INR",22.533,1000,3,100000],
+    ["AUDSGD","Australian dollar Australia / Singapore dollar","Forex","Global","SGD",0.8758,10000,4,100000],
+    ["NZDSGD","New Zealand dollar / Singapore dollar","Forex","Global","SGD",0.7929,10000,4,100000],
+    ["SGDJPY","Singapore dollar / Japanese yen Japan","Forex","Global","JPY",114.07,100,2,100000],
+    ["HKDJPY","Hong Kong dollar / Japanese yen Japan","Forex","Global","JPY",19.65,100,2,100000],
+    ["CNHJPY","Offshore yuan China / Japanese yen Japan","Forex","Global","JPY",21.08,100,2,100000],
+    ["ZARJPY","South African rand / Japanese yen Japan","Forex","Global","JPY",8.4,100,2,100000],
+    ["TRYJPY","Turkish lira Turkey / Japanese yen Japan","Forex","Global","JPY",4.37,100,2,100000],
+    ["MXNJPY","Mexican peso / Japanese yen Japan","Forex","Global","JPY",7.64,100,2,100000],
+    ["NOKSEK","Norwegian krone / Swedish krona","Forex","Global","SEK",0.9727,10000,4,100000],
+    ["EURCZK","Euro Eurozone Europe / Czech koruna","Forex","Global","CZK",24.943,1000,3,100000],
+    ["EURHUF","Euro Eurozone Europe / Hungarian forint","Forex","Global","HUF",406.68,100,2,100000],
+    ["AUDCNH","Australian dollar Australia / Offshore yuan China","Forex","Global","CNH",4.7386,10000,4,100000]
+  ]
+}
+  </script>
   <script>
     // =========================================================================
     // 1. Client-Side Deterministic Limit Order Book Engine
@@ -664,20 +1120,18 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
     // 2. MetaTrader Account & Trade Management State
     // =========================================================================
     // Order prices use integer ticks. Convert to quoted units only at the UI boundary.
-    function createMarket(sym, initialPrice, scale=1, digits=2) {
+    function createMarket([sym,name,group,region,quote,initialPrice,scale,digits,units]) {
       const book = new MatchingEngineCore();
       book.lastPrice = Math.round(initialPrice * scale);
       return {
-        sym, scale, digits, engine:book, high:book.lastPrice, low:book.lastPrice,
+        sym, name, group, region, quote, units, scale, digits,
+        engine:book, high:book.lastPrice, low:book.lastPrice, chartReady:false,
         series:new Map([1,5,15,60].map(seconds => [seconds,[]]))
       };
     }
-    const markets = new Map([
-      createMarket('BTCUSD',68420), createMarket('ETHUSD',2540),
-      createMarket('XAUUSD',2745), createMarket('EURUSD',1.0845,10000,4),
-      createMarket('GBPUSD',1.2960,10000,4), createMarket('USDJPY',152.85,100),
-      createMarket('US500',5820), createMarket('NAS100',20380)
-    ].map(m => [m.sym,m]));
+    const catalog = JSON.parse(document.getElementById('market-catalog').textContent);
+    const universe = catalog.instruments.map(createMarket);
+    const markets = new Map(universe.map(m => [m.sym,m]));
     let activeMarket = markets.get('BTCUSD');
     let {engine, series} = activeMarket;
     const marketPrices = {};
@@ -690,9 +1144,10 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
     function profitAt(position, mark) {
       const market = markets.get(position.sym);
       const delta = (mark-position.openPrice) * (position.type==='BUY' ? 1 : -1);
-      // Keep the original demo contract for non-FX markets. FX lots are 100,000 base units.
-      const units = market.scale===1 ? 100 : 100000;
-      const usd = delta * position.volume * units / (market.sym==='USDJPY' ? mark : market.scale);
+      // Demo conversions use fixed quote units per USD, except USD-base pairs marked at exit.
+      const conversion = market.group==='Forex' && market.sym.startsWith('USD')
+        ? mark / market.scale : catalog.rates[market.quote];
+      const usd = delta * position.volume * market.units / market.scale / conversion;
       return Math.round(usd * 100) / 100;
     }
 
@@ -906,7 +1361,10 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       for (const order of account.pendingOrders) {
         markets.get(order.sym).engine.processOrder(order.id,order.type.split(' ')[0],'LIMIT',Math.round(order.volume*10),order.price);
       }
-      for (const m of markets.values()) initSeedBook(m);
+      for (const m of universe) {
+        initSeedBook(m);
+        updateQuote(m);
+      }
       selectMarket(state?.activeSymbol ?? 'BTCUSD',false);
       lastSavedState = accountSnapshot();
       document.getElementById('account-label').textContent = `${user.first_name} #${user.id} (Demo)`;
@@ -998,19 +1456,37 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
     const chartSymbol = document.getElementById('active-symbol-badge');
     const orderSymbol = document.getElementById('modal-sym');
     const watch = document.getElementById('market-watch-body');
-    for (const m of markets.values()) {
-      for (const picker of [chartSymbol,orderSymbol]) picker.add(new Option(m.sym,m.sym));
+    const search = document.getElementById('market-search');
+    const group = document.getElementById('market-group');
+    const groups = ['Forex','Stocks','Commodities','Indices','Crypto','ETFs'];
+    const normalize = value => value.toLowerCase().replace(/[^a-z0-9]/g,'');
+    const aliases = {XAUUSD:'gold xau',XAGUSD:'silver xag',USOIL:'wti crude',UKOIL:'brent',
+      US500:'sp500 spx',NAS100:'nasdaq',NIFTY50:'india50',BTCUSD:'bitcoin',NATGAS:'ngas'};
+    for (const category of groups) {
+      const instruments = universe.filter(m => m.group===category).sort((a,b)=>a.sym.localeCompare(b.sym));
+      group.add(new Option(category+' ('+instruments.length+')',category));
+      for (const picker of [chartSymbol,orderSymbol]) {
+        const section = document.createElement('optgroup');
+        section.label = category;
+        for (const m of instruments) section.append(new Option(m.sym,m.sym));
+        picker.append(section);
+      }
+    }
+    for (const m of universe) {
       const row = watch.insertRow();
       row.dataset.symbol = m.sym;
+      m.row = row;
+      m.search = normalize([m.sym,m.name,m.region,m.quote,aliases[m.sym] || ''].join(' '));
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = m.sym;
-      button.setAttribute('aria-label','Select '+m.sym);
-      const label = row.insertCell();
-      label.className = 'px-2 text-gray-200';
-      label.append(button);
-      row.insertCell().className = 'px-1 text-right text-emerald-400';
-      row.insertCell().className = 'px-2 text-right text-red-400';
+      const label = document.createElement('small');
+      label.textContent = m.name;
+      button.append(label);
+      row.title = [m.name,m.region,m.quote].join(' · ');
+      row.insertCell().append(button);
+      row.insertCell().className = 'text-right text-emerald-400';
+      row.insertCell().className = 'text-right text-red-400';
       row.addEventListener('click',event => {
         selectMarket(m.sym);
         if (event.detail && matchMedia('(max-width:1100px)').matches) {
@@ -1019,13 +1495,62 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
         }
       });
     }
+    let watchStop;
+    function makeTabStop(m) {
+      if (watchStop) watchStop.tabIndex = -1;
+      watchStop = m?.row.querySelector('button');
+      if (watchStop) watchStop.tabIndex = 0;
+    }
+    watch.addEventListener('keydown', event => {
+      if (!['ArrowDown','ArrowUp','Home','End'].includes(event.key)) return;
+      event.preventDefault();
+      const visible = universe.filter(m=>!m.row.hidden);
+      const index = visible.findIndex(m=>m.row.contains(event.target));
+      const offset = event.key==='ArrowDown' ? 1 : -1;
+      const next = event.key==='Home' ? 0 : event.key==='End' ? visible.length-1 : index+offset;
+      if (visible[next]) {
+        makeTabStop(visible[next]);
+        watchStop.focus();
+      }
+    });
+    function filterMarkets() {
+      const words = search.value.trim().split(/\s+/).map(normalize).filter(Boolean);
+      let count = 0;
+      for (const m of universe) {
+        const match = (!group.value || group.value===m.group) && words.every(word=>m.search.includes(word));
+        m.row.hidden = !match;
+        m.row.querySelector('button').tabIndex = -1;
+        if (match) {
+          count++;
+          updateQuote(m);
+        }
+      }
+      watch.closest('.watch-scroll').scrollTop = 0;
+      makeTabStop(universe.find(m=>!m.row.hidden));
+      document.getElementById('market-count').textContent = count+' / '+markets.size;
+      document.getElementById('no-markets').hidden = count!==0;
+    }
+    search.addEventListener('input',filterMarkets);
+    group.addEventListener('change',filterMarkets);
+    search.addEventListener('keydown',event => {
+      if (event.key!=='Enter') return;
+      const matches = universe.filter(m => !m.row.hidden);
+      const selected = matches.find(m=>normalize(m.sym)===normalize(search.value)) ?? matches[0];
+      if (selected) selected.row.querySelector('button').click();
+    });
+    filterMarkets();
     for (const picker of [chartSymbol,orderSymbol]) {
       picker.addEventListener('change',() => selectMarket(picker.value));
     }
 
     function selectMarket(sym,save=true) {
       if (!markets.has(sym) || (save && (locked || !activeUser || activeMarket.sym===sym))) return;
+      activeMarket.row.classList.remove('selected');
+      activeMarket.row.querySelector('button').setAttribute('aria-pressed','false');
       activeMarket = markets.get(sym);
+      if (!activeMarket.row.hidden) makeTabStop(activeMarket);
+      activeMarket.row.classList.add('selected');
+      activeMarket.row.querySelector('button').setAttribute('aria-pressed','true');
       ({engine,series} = activeMarket);
       chartSymbol.value = orderSymbol.value = sym;
       document.getElementById('depth-symbol').textContent = sym;
@@ -1035,10 +1560,13 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
         input.step = input.min = String(1/activeMarket.scale);
         input.value = id==='modal-price' ? formatPrice(engine.lastPrice) : '';
       }
-      for (const row of watch.rows) {
-        const selected = row.dataset.symbol===sym;
-        row.classList.toggle('selected',selected);
-        row.querySelector('button').setAttribute('aria-pressed',String(selected));
+      const {name,quote,units,region} = activeMarket;
+      const caption = [sym,name,region,quote].join(' · ');
+      document.getElementById('market-caption').textContent = caption + ' · Simulated';
+      document.getElementById('order-caption').textContent = caption + ' · '+units.toLocaleString('en-US')+' units per lot';
+      if (activeUser && !activeMarket.chartReady) {
+        initCandles(engine.lastPrice,activeMarket);
+        activeMarket.chartReady = true;
       }
       checkpoint();
       if (save) renderAll();
@@ -1054,7 +1582,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
         if (bidBase > i) engine.processOrder('seed_b_'+i, 'BUY', 'LIMIT', Math.floor(Math.random() * 20 + 5), bidBase - i);
         engine.processOrder('seed_a_'+i, 'SELL', 'LIMIT', Math.floor(Math.random() * 20 + 5), askBase + i);
       }
-      initCandles(base,m);
+
     }
 
     function initCandles(basePrice,m) {
@@ -1104,12 +1632,16 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
       drawChart();
     }
-    new ResizeObserver(resizeCanvas).observe(document.getElementById('chart-wrapper'));
+    let resizeFrame;
+    new ResizeObserver(() => {
+      cancelAnimationFrame(resizeFrame);
+      resizeFrame = requestAnimationFrame(resizeCanvas);
+    }).observe(document.getElementById('chart-wrapper'));
 
     function updateCandleWithTrade(price,qty,m) {
       m.high = Math.max(m.high,price);
       m.low = Math.min(m.low,price);
-      appendTick(price,qty,Math.floor(Date.now()/1000),m);
+      if (m.chartReady) appendTick(price,qty,Math.floor(Date.now()/1000),m);
     }
 
     function drawChart() {
@@ -1140,7 +1672,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       minP -= padding;
       maxP += padding;
 
-      const rightAxisWidth = 60;
+      const rightAxisWidth = Math.max(64,formatPrice(engine.lastPrice).length * 7 + 12);
       const chartWidth = w - rightAxisWidth;
       const candleWidth = Math.max(4, (chartWidth-24) / visible.length - 3);
 
@@ -1346,6 +1878,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       const ord = account.pendingOrders[idx];
       checkpoint();
       markets.get(ord.sym).engine.cancelOrder(ord.id);
+      updateQuote(markets.get(ord.sym));
       account.pendingOrders.splice(idx, 1);
       logJournal(ord.sym+' '+`Cancelled Pending Order #${ticket}`);
       renderAll();
@@ -1374,6 +1907,15 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
     let pendingKey = null;
     let historyHead;
     let historyCount = -1;
+    function updateQuote(m) {
+      if (m.row.hidden) return;
+      const bid = m.engine.getBestBid();
+      const ask = m.engine.getBestAsk();
+      if (m.bid!==bid) m.row.cells[1].textContent = formatPrice(bid,m);
+      if (m.ask!==ask) m.row.cells[2].textContent = formatPrice(ask,m);
+      m.bid = bid;
+      m.ask = ask;
+    }
     function renderAll() {
       const bb = engine.getBestBid();
       const ba = engine.getBestAsk();
@@ -1388,12 +1930,7 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
       document.getElementById('bar-spread').textContent = spread;
       document.getElementById('dom-spread').textContent = spread;
 
-      // Update text in place to preserve keyboard focus while the market runs.
-      for (const row of watch.rows) {
-        const m = markets.get(row.dataset.symbol);
-        row.cells[1].textContent = formatPrice(m.engine.getBestBid(),m);
-        row.cells[2].textContent = formatPrice(m.engine.getBestAsk(),m);
-      }
+      updateQuote(activeMarket);
 
       // 3. Depth of Market (DOM) Ladder
       const sortedAsks = Array.from(engine.asks.values()).sort((a, b) => a.price - b.price).slice(0, 6).reverse();
@@ -1532,8 +2069,20 @@ body>div:has(#chart-wrapper)>div:has(#oct-lot)>div:first-child{position:static;a
     // =========================================================================
     // 6. Bot Simulation (Algo Engine)
     // =========================================================================
+    let rotation = 0;
     function stepAlgoEngine() {
-      for (const market of markets.values()) stepMarket(market);
+      // Always advance exposed books. Rotate other symbols in batches to bound work per tick.
+      const live = new Set([activeMarket]);
+      for (const row of account.positions) live.add(markets.get(row.sym));
+      for (const row of account.pendingOrders) live.add(markets.get(row.sym));
+      for (let i=0;i<24;i++) {
+        live.add(universe[rotation]);
+        rotation = (rotation+1)%universe.length;
+      }
+      for (const market of live) {
+        stepMarket(market);
+        updateQuote(market);
+      }
       checkSLTP();
       renderAll();
     }

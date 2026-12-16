@@ -12,17 +12,25 @@ A second tab with an old revision receives 409. Reload discards its unsaved chan
 Run `python -m pytest --hypothesis-seed=42` and `python qa/browser_test.py`.
 Chrome and a matching driver are required for the browser suite.
 The browser owns simulated matching and balances. Positions are separate.
-Select a symbol in Market Watch, above the chart or in New Order. All eight
-markets start paused. Start simulated market advances each independent order
-book, including markets outside the current view. The account tables include
-every instrument. Switching clears the ticket's limit and protective prices.
+Search Market Watch by ticker, name or country and filter by asset class.
+Use Enter to select a match or the arrow keys to browse visible results.
+The chart and New Order also have grouped selectors. All 417 instruments
+use synthetic data. The catalog includes a selection of global stocks, ETFs,
+currency pairs, commodities, indices and crypto. These are practice symbols,
+not a list of all exchange listings or a source of current prices.
+
+Playback starts paused. Start simulated market advances the selected book and
+every book with positions or pending orders on each tick. Other books rotate
+in batches. Switching clears the order form's limit and protective prices.
 
 Snapshots store the selected symbol, price checkpoints and trade symbols.
-Legacy single-market accounts load as BTCUSD. Reload restores resting orders
-before seeding fresh liquidity and chart history. Prices in snapshots use ticks
-of 0.0001 for EURUSD and GBPUSD, 0.01 for USDJPY and 1 for the other markets.
-The practice P&L model uses 100,000 base units per FX lot and 100 units per
-other lot. The browser computes virtual balances. Never use these balances
+Legacy single-market and eight-market accounts load without a database migration.
+Reload restores resting orders before seeding fresh liquidity and chart history.
+The embedded market-catalog defines tick scales, lot sizes and illustrative
+conversion rates. USD-base forex uses the exit price for USD conversion.
+Other non-USD quotes use fixed demo rates. One lot is 100,000 units for FX,
+100 for the original five non-FX symbols, and one for other instruments.
+Margin remains a simplified demo calculation. Never use these balances
 for prizes, rankings, payments or live execution.
 
 ## Password recovery

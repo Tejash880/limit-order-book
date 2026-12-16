@@ -222,7 +222,18 @@ def verify_password(password: str, stored: str) -> bool:
         return False
 
 
-SYMBOLS = frozenset({"BTCUSD", "ETHUSD", "XAUUSD", "EURUSD", "GBPUSD", "USDJPY", "US500", "NAS100"})
+LEGACY_SYMBOLS = frozenset({"BTCUSD", "ETHUSD", "XAUUSD", "EURUSD", "GBPUSD", "USDJPY", "US500", "NAS100"})
+
+
+# The embedded catalog is shared by the standalone terminal and hosted API.
+CATALOG = json.loads(TERMINAL.split('id="market-catalog">', 1)[1].split("</script>", 1)[0])
+SYMBOLS = frozenset(row[0] for row in CATALOG["instruments"])
+if not LEGACY_SYMBOLS <= SYMBOLS or len(SYMBOLS) != len(CATALOG["instruments"]):
+    raise ValueError("Duplicate or missing instrument")
+for ticker, _, _, _, currency, seed, scale, digits, units in CATALOG["instruments"]:
+    if (not re.fullmatch(r"[A-Z0-9.&-]{1,16}", ticker) or CATALOG["rates"][currency] <= 0
+            or scale not in (1, 10**digits) or seed * scale <= 6 or units <= 0):
+        raise ValueError("Invalid instrument definition")
 
 
 def check_state(state: dict[str, Any]) -> None:
@@ -236,7 +247,8 @@ def check_state(state: dict[str, Any]) -> None:
     if multi:
         prices = state.get("marketPrices")
         active = state.get("activeSymbol")
-        if not isinstance(prices, dict) or set(prices) != SYMBOLS or not isinstance(active, str) or active not in SYMBOLS:
+        if (not isinstance(prices, dict) or frozenset(prices) not in (LEGACY_SYMBOLS, SYMBOLS)
+                or not isinstance(active, str) or active not in prices):
             raise ValueError("Invalid instrument selection")
         if "marketPrice" in state or any(type(v) is not int or not 0 < v < 10**15 for v in prices.values()):
             raise ValueError("Invalid instrument prices")
@@ -278,7 +290,7 @@ def check_state(state: dict[str, Any]) -> None:
             if pending and row["id"] != f"lmt_{ticket}":
                 raise ValueError("Invalid order")
             symbol = row.get("sym", "BTCUSD")
-            if not isinstance(symbol, str) or symbol not in SYMBOLS or (not multi and symbol != "BTCUSD"):
+            if not isinstance(symbol, str) or symbol not in state.get("marketPrices", {"BTCUSD"}):
                 raise ValueError("Invalid symbol")
             for key in ("time","closeTime"):
                 if key in row and not re.fullmatch(r"[\w\s:.,\u200e\u200f]+",row[key]) :

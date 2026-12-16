@@ -114,6 +114,15 @@ class DemoAccountTests(unittest.TestCase):
         state: dict[str, Any] = {"account":{"balance":100,"positions":[],"pendingOrders":[order],"closedHistory":[]},
                                  "ticketCounter":10002, "marketPrices":prices, "activeSymbol":"ETHUSD"}
         demo.check_state(state)
+        legacy = dict.fromkeys(demo.LEGACY_SYMBOLS, 10000)
+        demo.check_state({**state, "marketPrices":legacy})
+        with self.assertRaises(ValueError):
+            demo.check_state({**state, "marketPrices":legacy, "activeSymbol":"AAPL"})
+        for ticker in demo.SYMBOLS:
+            with self.subTest(instrument=ticker):
+                order["sym"] = ticker
+                demo.check_state({**state, "activeSymbol":ticker})
+        order["sym"] = "EURUSD"
         changes: dict[str, Any]
         for changes in ({"activeSymbol":"UNKNOWN"}, {"activeSymbol":[]}, {"marketPrices":{}},
                         {"marketPrices":{**prices,"EURUSD":False}}, {"marketPrice":123}):
